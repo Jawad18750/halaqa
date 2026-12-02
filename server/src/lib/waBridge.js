@@ -84,13 +84,11 @@ export function wuzapi({ baseUrl, adminToken, fetchImpl = fetch, timeoutMs = 200
     async disconnect(token) {
       await call('/session/disconnect', { method: 'POST', token })
     },
-    async presence(token, phone, state) {
-      await call('/chat/presence', { method: 'POST', token, body: { Phone: waDigits(phone), State: state, Media: '' } })
-    },
-    /* The linked device's own «متصل», on only while it types and sends: left on, it silences the sheikh's phone. */
-    async available(token, on) {
-      await call('/user/presence', { method: 'POST', token, body: { type: on ? 'available' : 'unavailable' } })
-    },
+    /*
+     * Deliberately absent: /chat/presence, /user/presence and /chat/markread.
+     * Halaqa never shows the sheikh as online or typing, and never marks
+     * anything read (docs/WHATSAPP.md, PRIVACY).
+     */
     /** Whether each phone has WhatsApp: Map(e164 → true|false). */
     async onWhatsApp(token, phones) {
       const d = await call('/user/check', { method: 'POST', token, body: { Phone: phones.map(p => `+${waDigits(p)}`) } })
@@ -176,8 +174,6 @@ export function fakeBridge({ autoLinkMs = 3000, qrLifeMs = 160 * 1000, now = () 
     },
     async logout(token) { const u = userOf(token); u.loggedIn = false; u.session = null },
     async disconnect(token) { const u = userOf(token); if (!u.loggedIn) u.session = null },
-    async presence() {},
-    async available() {},
     async onWhatsApp(token, phones) {
       userOf(token)
       return new Map(phones.map(p => [`+${waDigits(p)}`, !waDigits(p).endsWith('000000')]))

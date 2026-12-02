@@ -10,8 +10,9 @@
  *
  * SENDING. Every message is a wa_outbox row (survives restarts; the weekly
  * cron, a separate process, only inserts). This API process drains it: one
- * message at a time per number, 8 to 40 s apart, a rest every 8 to 12, the
- * «يكتب…» presence first, and hourly and daily ceilings. A failed send is
+ * message at a time per number, 8 to 40 s apart, a rest every 8 to 12, and
+ * hourly and daily ceilings. The device never goes «متصل» and never sends
+ * «يكتب…» or a read receipt (see PRIVACY in docs/WHATSAPP.md). A failed send is
  * retried twice (2 and 4 minutes later). A number that is down holds its rows
  * («بانتظار إعادة الربط»); they go out when it is back, or are dropped after
  * three days. Nothing is sent twice: each row has a dedupe key, and a row is
@@ -617,12 +618,12 @@ async function sendOne(number, row) {
 
   let r
   try {
-    try {
-      await b.available(token, true)
-      await b.presence(token, row.to_phone, 'composing')
-      await sleep(typingMs(row.body, rnd))
-      await b.presence(token, row.to_phone, 'paused')
-    } catch { /* presence is a courtesy, never a reason not to send */ }
+    /*
+     * Privacy (owner, 2026-12-02): no «متصل» and no «يكتب…». The linked device
+     * stays unavailable, so the sheikh never shows as online to anyone because
+     * of Halaqa. A short pause stands in for the typing time.
+     */
+    await sleep(typingMs(row.body, rnd))
     const out = await b.sendText(token, row.to_phone, row.body)
     r = { ok: true, id: out?.id || null }
   } catch (e) {
@@ -632,8 +633,6 @@ async function sendOne(number, row) {
       return { held: true }
     }
     r = { ok: false, error: String(e?.message || e).slice(0, 300) }
-  } finally {
-    await b.available(token, false).catch(() => {})
   }
 
   const attempts = (row.attempts || 0) + 1
