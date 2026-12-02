@@ -11,7 +11,7 @@
     "seed": "SEED_DEMO=1 SEED_DEMO_PHOTOS=1 node src/db/seed.js",
     "seed:no-photos": "SEED_DEMO=1 node src/db/seed.js",
     "attendance:weekly": "node scripts/send-weekly-attendance.mjs",
-    "test": "node --test src/lib/messageContext.test.js src/lib/passwordReset.test.js src/lib/phone.test.js src/lib/halaqaCalendar.test.js src/lib/attendanceService.test.js"
+    "test": "node --test src/lib/messageContext.test.js src/lib/passwordReset.test.js src/lib/phone.test.js src/lib/halaqaCalendar.test.js src/lib/attendanceService.test.js src/lib/waPace.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

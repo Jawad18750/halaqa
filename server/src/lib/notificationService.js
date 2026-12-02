@@ -9,6 +9,8 @@ import {
   buildWeeklyAttendanceGuardianMessage,
 } from './attendanceService.js'
 import { normalizePhoneE164, phonesEquivalent } from './phone.js'
+import { getNumber, enqueue, isWhatsAppConfigured } from './waService.js'
+import { routeFor } from './waPace.js'
 
 const RETRY_DELAY_MS = 2000
 const PREVIEW_MAX = 120
@@ -19,12 +21,13 @@ function messagePreviewFromBody(body) {
 
 async function logNotification(row) {
   const body = row.messageBody ?? row.messagePreview ?? ''
-  await pool.query(
+  const { rows } = await pool.query(
     `insert into notification_log(
        user_id, guardian_id, student_id, session_id, broadcast_id,
        channel, status, message_preview, message_body, error_detail,
        attempt_count, notification_type, batch_id, recipient_label
-     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+     returning id`,
     [
       row.userId,
       row.guardianId || null,
@@ -42,6 +45,7 @@ async function logNotification(row) {
       row.recipientLabel || null,
     ]
   )
+  return rows[0]?.id || null
 }
 
 async function sendToGuardian({
@@ -118,13 +122,98 @@ async function sendToGuardian({
   }
 }
 
-export async function notifySessionResult({ userId, sessionRow, studentRow }) {
-  const stats = { sent: 0, failed: 0, noLink: 0, optOut: 0, skippedNoRecipient: false, total: 0 }
+/** The WhatsApp number of a sheikh, read once per batch; null when WhatsApp is off on this server. */
+async function numberFor(userId) {
+  if (!isWhatsAppConfigured()) return null
+  try {
+    return await getNumber(userId)
+  } catch (e) {
+    console.error('[notification] wa number', e.message)
+    return null
+  }
+}
+
+/** A short-lived key part: the same manual action twice within 10 minutes is one action (a double tap). */
+function tapBucket() {
+  return Math.floor(Date.now() / (10 * 60 * 1000))
+}
+
+/**
+ * One notice to one guardian, by the agreed route (waPace.routeFor):
+ * WhatsApp from the sheikh's number when it is linked (queued, or held while
+ * it is down), Telegram when it was never linked or as the fallback, and
+ * nothing for a guardian the sheikh switched off or who sent «إيقاف».
+ * Returns 'sent' | 'failed' | 'queued' | 'held' | 'noLink' | 'optOut' | 'duplicate'.
+ */
+async function deliver({
+  userId, number, recipient, text, notificationType,
+  studentId, sessionId, broadcastId, batchId, recipientLabel, dedupeKey,
+}) {
+  const logBase = {
+    userId,
+    guardianId: recipient.guardian_id,
+    studentId,
+    sessionId,
+    broadcastId,
+    messageBody: text,
+    notificationType,
+    batchId,
+    recipientLabel,
+  }
+  if (recipient.notify_off || recipient.opt_out) {
+    await logNotification({ ...logBase, status: 'opt_out' })
+    return 'optOut'
+  }
+  const route = routeFor(number, {
+    hasPhone: Boolean(recipient.phone_e164),
+    hasTelegram: Boolean(recipient.telegram_chat_id),
+  })
+  if (route === 'telegram') {
+    return sendToGuardian({ ...logBase, chatId: recipient.telegram_chat_id, text })
+  }
+  if (route === 'none') {
+    await logNotification({ ...logBase, status: 'no_telegram_link' })
+    return 'noLink'
+  }
+  const status = route === 'queue' ? 'queued' : 'held'
+  const logId = await logNotification({ ...logBase, channel: 'whatsapp', status })
+  const outboxId = await enqueue({
+    userId,
+    guardianId: recipient.guardian_id,
+    toPhone: recipient.phone_e164,
+    body: text,
+    notificationType,
+    dedupeKey,
+    status,
+    logId,
+  })
+  if (!outboxId) {
+    /* Already sent or waiting: no second message, no second log line. */
+    await pool.query('delete from notification_log where id=$1', [logId])
+    return 'duplicate'
+  }
+  return status
+}
+
+function count(stats, status) {
+  if (status === 'sent') stats.sent++
+  else if (status === 'failed') stats.failed++
+  else if (status === 'queued') stats.queued++
+  else if (status === 'held') stats.held++
+  else if (status === 'noLink') stats.noLink++
+  else if (status === 'optOut') stats.optOut++
+  else if (status === 'duplicate') stats.duplicate++
+}
+
+const emptyStats = () => ({ sent: 0, failed: 0, queued: 0, held: 0, noLink: 0, optOut: 0, duplicate: 0 })
+
+export async function notifySessionResult({ userId, sessionRow, studentRow, manual = false }) {
+  const stats = { ...emptyStats(), skippedNoRecipient: false, total: 0 }
   try {
     const studentId = sessionRow.student_id
     const studentName = studentRow?.name || 'الطالب'
     const { rows: recipients } = await pool.query(
-      `select distinct g.id as guardian_id, gt.telegram_chat_id, gt.opt_out
+      `select distinct g.id as guardian_id, g.phone_e164, g.notify_off, gt.telegram_chat_id, gt.opt_out
        from guardian_students gs
        join guardians g on g.id = gs.guardian_id and g.user_id = $1
        left join guardian_telegram gt on gt.guardian_id = g.id
@@ -157,44 +246,19 @@ export async function notifySessionResult({ userId, sessionRow, studentRow }) {
       return stats
     }
 
+    const number = await numberFor(userId)
     for (const r of recipients) {
-      if (!r.telegram_chat_id) {
-        stats.noLink++
-        await logNotification({
-          userId,
-          guardianId: r.guardian_id,
-          studentId,
-          sessionId: sessionRow.id,
-          status: 'no_telegram_link',
-          messageBody: text,
-          notificationType: 'session_result',
-        })
-        continue
-      }
-      if (r.opt_out) {
-        stats.optOut++
-        await logNotification({
-          userId,
-          guardianId: r.guardian_id,
-          studentId,
-          sessionId: sessionRow.id,
-          status: 'opt_out',
-          messageBody: text,
-          notificationType: 'session_result',
-        })
-        continue
-      }
-      const status = await sendToGuardian({
+      const status = await deliver({
         userId,
-        guardianId: r.guardian_id,
-        studentId,
-        sessionId: sessionRow.id,
-        chatId: r.telegram_chat_id,
+        number,
+        recipient: r,
         text,
         notificationType: 'session_result',
+        studentId,
+        sessionId: sessionRow.id,
+        dedupeKey: `session:${sessionRow.id}:${r.guardian_id}${manual ? `:m${tapBucket()}` : ''}`,
       })
-      if (status === 'sent') stats.sent++
-      else stats.failed++
+      count(stats, status)
     }
     return stats
   } catch (e) {
@@ -227,6 +291,7 @@ export async function resendSessionResultNotification(userId, sessionId) {
     userId,
     sessionRow,
     studentRow: studentRows[0],
+    manual: true,
   })
   return { sessionId, stats }
 }
@@ -244,10 +309,11 @@ function buildSessionAttendanceFooter({ sheikhName, masjidName }) {
 export async function sendWeeklyAttendanceNotifications({ userId, from, to } = {}) {
   const settings = await getUserSettings(userId)
   const overview = await buildAttendanceOverview(userId, { from, to })
-  const stats = { sent: 0, failed: 0, noLink: 0, optOut: 0, skipped: 0, eligible: 0 }
+  const stats = { ...emptyStats(), skipped: 0, eligible: 0 }
+  const number = await numberFor(userId)
 
   const { rows } = await pool.query(
-    `select gs.student_id, gs.guardian_id, gt.telegram_chat_id, gt.opt_out,
+    `select gs.student_id, gs.guardian_id, g.phone_e164, g.notify_off, gt.telegram_chat_id, gt.opt_out,
             st.name as student_name, st.memorization_thumun_id, st.memorization_surah
      from guardian_students gs
      join guardians g on g.id = gs.guardian_id and g.user_id = $1
@@ -282,43 +348,18 @@ export async function sendWeeklyAttendanceNotifications({ userId, from, to } = {
       sheikhName: settings?.sheikh_name,
       masjidName: settings?.masjid_name,
     })
-    if (!row.telegram_chat_id) {
-      stats.noLink++
-      await logNotification({
-        userId,
-        guardianId: row.guardian_id,
-        studentId: row.student_id,
-        status: 'no_telegram_link',
-        messageBody: text,
-        notificationType: 'weekly_attendance',
-        batchId,
-      })
-      continue
-    }
-    if (row.opt_out) {
-      stats.optOut++
-      await logNotification({
-        userId,
-        guardianId: row.guardian_id,
-        studentId: row.student_id,
-        status: 'opt_out',
-        messageBody: text,
-        notificationType: 'weekly_attendance',
-        batchId,
-      })
-      continue
-    }
-    const status = await sendToGuardian({
+    const status = await deliver({
       userId,
-      guardianId: row.guardian_id,
-      studentId: row.student_id,
-      chatId: row.telegram_chat_id,
+      number,
+      recipient: row,
       text,
       notificationType: 'weekly_attendance',
+      studentId: row.student_id,
       batchId,
+      /* The cron run twice for one week sends once. */
+      dedupeKey: `weekly:${overview.from}:${overview.to}:${row.guardian_id}:${row.student_id}`,
     })
-    if (status === 'sent') stats.sent++
-    else stats.failed++
+    count(stats, status)
   }
 
   return { ...stats, from: overview.from, to: overview.to, batchId }
@@ -361,6 +402,23 @@ async function resolveSheikhReportChatId(userId) {
 }
 
 export async function sendAttendanceOverviewReport({ userId, from, to } = {}) {
+  const number = await numberFor(userId)
+  if (number?.status === 'connected' && !number.paused && number.phone) {
+    /* To the sheikh himself, from his own number (WhatsApp's «أنا» chat). */
+    const settings = await getUserSettings(userId)
+    const overview = await buildAttendanceOverview(userId, { from, to })
+    const text = buildAttendanceOverviewReportMessage(overview, settings)
+    const logId = await logNotification({
+      userId, channel: 'whatsapp', status: 'queued', messageBody: text,
+      notificationType: 'attendance_overview_report', recipientLabel: 'إلى الشيخ',
+    })
+    const id = await enqueue({
+      userId, toPhone: number.phone, body: text, notificationType: 'attendance_overview_report',
+      dedupeKey: `report:${overview.from}:${overview.to}:${tapBucket()}`, logId,
+    })
+    if (!id) await pool.query('delete from notification_log where id=$1', [logId])
+    return { ok: true, status: id ? 'queued' : 'duplicate', channel: 'whatsapp', from: overview.from, to: overview.to }
+  }
   if (!isTelegramConfigured()) {
     throw Object.assign(new Error('Telegram غير مفعّل على الخادم'), { status: 503 })
   }
@@ -383,7 +441,7 @@ export async function sendAttendanceOverviewReport({ userId, from, to } = {}) {
 }
 
 export async function broadcastMessage({ userId, message, targetType, targetId, targetIds }) {
-  const stats = { sent: 0, failed: 0, noLink: 0, optOut: 0 }
+  const stats = emptyStats()
 
   const broadcastQ = await pool.query(
     `insert into broadcasts(user_id, message_text, target_type, target_id)
@@ -396,7 +454,7 @@ export async function broadcastMessage({ userId, message, targetType, targetId, 
 
   if (targetType === 'all') {
     const { rows } = await pool.query(
-      `select distinct g.id as guardian_id, gt.telegram_chat_id, gt.opt_out
+      `select distinct g.id as guardian_id, g.phone_e164, g.notify_off, gt.telegram_chat_id, gt.opt_out
        from guardians g
        left join guardian_telegram gt on gt.guardian_id = g.id
        where g.user_id = $1`,
@@ -412,7 +470,7 @@ export async function broadcastMessage({ userId, message, targetType, targetId, 
     if (!owned.rows.length) throw Object.assign(new Error('الطالب غير موجود'), { status: 404 })
 
     const { rows } = await pool.query(
-      `select distinct g.id as guardian_id, gt.telegram_chat_id, gt.opt_out
+      `select distinct g.id as guardian_id, g.phone_e164, g.notify_off, gt.telegram_chat_id, gt.opt_out
        from guardian_students gs
        join guardians g on g.id = gs.guardian_id and g.user_id = $1
        left join guardian_telegram gt on gt.guardian_id = g.id
@@ -429,7 +487,7 @@ export async function broadcastMessage({ userId, message, targetType, targetId, 
     if (!familyQ.rows.length) throw Object.assign(new Error('العائلة غير موجودة'), { status: 404 })
 
     const { rows } = await pool.query(
-      `select distinct g.id as guardian_id, gt.telegram_chat_id, gt.opt_out
+      `select distinct g.id as guardian_id, g.phone_e164, g.notify_off, gt.telegram_chat_id, gt.opt_out
        from family_students fs
        join guardian_students gs on gs.student_id = fs.student_id
        join guardians g on g.id = gs.guardian_id and g.user_id = $1
@@ -443,7 +501,7 @@ export async function broadcastMessage({ userId, message, targetType, targetId, 
     if (!ids.length) throw Object.assign(new Error('اختر ولياً واحداً على الأقل'), { status: 400 })
 
     const { rows } = await pool.query(
-      `select g.id as guardian_id, gt.telegram_chat_id, gt.opt_out
+      `select g.id as guardian_id, g.phone_e164, g.notify_off, gt.telegram_chat_id, gt.opt_out
        from guardians g
        left join guardian_telegram gt on gt.guardian_id = g.id
        where g.user_id = $1 and g.id = any($2::uuid[])`,
@@ -455,41 +513,18 @@ export async function broadcastMessage({ userId, message, targetType, targetId, 
     throw Object.assign(new Error('targetType غير صالح'), { status: 400 })
   }
 
+  const number = await numberFor(userId)
   for (const g of guardians) {
-    if (!g.telegram_chat_id) {
-      stats.noLink++
-      await logNotification({
-        userId,
-        guardianId: g.guardian_id,
-        broadcastId,
-        status: 'no_telegram_link',
-        messageBody: message,
-        notificationType: 'broadcast',
-      })
-      continue
-    }
-    if (g.opt_out) {
-      stats.optOut++
-      await logNotification({
-        userId,
-        guardianId: g.guardian_id,
-        broadcastId,
-        status: 'opt_out',
-        messageBody: message,
-        notificationType: 'broadcast',
-      })
-      continue
-    }
-    const result = await sendToGuardian({
+    const status = await deliver({
       userId,
-      guardianId: g.guardian_id,
-      broadcastId,
-      chatId: g.telegram_chat_id,
+      number,
+      recipient: g,
       text: message,
       notificationType: 'broadcast',
+      broadcastId,
+      dedupeKey: `broadcast:${broadcastId}:${g.guardian_id}`,
     })
-    if (result === 'sent') stats.sent++
-    else stats.failed++
+    count(stats, status)
   }
 
   return { broadcastId, stats }
@@ -616,6 +651,7 @@ export async function getNotificationLogStats(userId, { from, to } = {}) {
        count(*) filter (where nl.status = 'failed')::int as failed,
        count(*) filter (where nl.status = 'no_telegram_link')::int as no_link,
        count(*) filter (where nl.status in ('failed', 'no_telegram_link'))::int as needs_attention,
+       count(*) filter (where nl.status in ('queued', 'held'))::int as waiting,
        count(*)::int as total
      from notification_log nl
      left join guardians g on g.id = nl.guardian_id
@@ -716,16 +752,13 @@ export async function sendTodayResultsNotifications(userId, { studentIds = null,
       memorization_surah: row.memorization_surah,
       qalam_count: row.qalam_count,
     }
-    const stats = await notifySessionResult({ userId, sessionRow: row, studentRow })
+    const stats = await notifySessionResult({ userId, sessionRow: row, studentRow, manual: true })
     results.push({ studentId: row.student_id, studentName: row.student_name, sessionId: row.id, stats })
   }
 
-  const summary = { sent: 0, failed: 0, noLink: 0, optOut: 0, skippedNoRecipient: 0, total: sessionRows.length }
+  const summary = { ...emptyStats(), skippedNoRecipient: 0, total: sessionRows.length }
   for (const r of results) {
-    summary.sent += r.stats.sent || 0
-    summary.failed += r.stats.failed || 0
-    summary.noLink += r.stats.noLink || 0
-    summary.optOut += r.stats.optOut || 0
+    for (const k of Object.keys(emptyStats())) summary[k] += r.stats[k] || 0
     if (r.stats.skippedNoRecipient) summary.skippedNoRecipient++
   }
 

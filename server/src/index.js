@@ -8,6 +8,8 @@ import sessionRoutes from './routes/sessions.js'
 import backupRoutes from './routes/backup.js'
 import guardianRoutes from './routes/guardians.js'
 import telegramRoutes from './routes/telegram.js'
+import whatsappRoutes from './routes/whatsapp.js'
+import { startWhatsAppWorker, stopWhatsAppWorker, isWhatsAppConfigured } from './lib/waService.js'
 import notificationRoutes from './routes/notifications.js'
 import attendanceRoutes from './routes/attendance.js'
 import { registerWebhookOnStartup, isTelegramConfigured, getWebhookInfo } from './lib/telegramBot.js'
@@ -148,6 +150,7 @@ app.get('/status', async (req, res) => {
       status: `${process.env.PUBLIC_FRONTEND_URL || 'https://halaqa.abdeljawad.com'}/status`,
     },
     telegram,
+    whatsapp: { configured: isWhatsAppConfigured() },
     memoryMb: {
       rss: Math.round(mem.rss / 1024 / 1024),
       heapUsed: Math.round(mem.heapUsed / 1024 / 1024),
@@ -165,10 +168,11 @@ app.use('/guardians', guardianRoutes)
 app.use('/notifications', notificationRoutes)
 app.use('/attendance', attendanceRoutes)
 app.use('/telegram', telegramRoutes)
+app.use('/whatsapp', whatsappRoutes)
 
 // 404 handler for API routes to help debug missing endpoints
 app.use((req, res, next) => {
-  const prefixes = ['/auth', '/students', '/sessions', '/guardians', '/notifications', '/attendance', '/telegram', '/backup']
+  const prefixes = ['/auth', '/students', '/sessions', '/guardians', '/notifications', '/attendance', '/telegram', '/whatsapp', '/backup']
   if (prefixes.some(p => req.path.startsWith(p))) {
     return res.status(404).type('text/plain').send(`Not Found: ${req.method} ${req.path}`)
   }
@@ -203,7 +207,8 @@ app.listen(port, () => {
       }
     })
     .catch(e => console.error('[telegram] startup', e.message))
+  startWhatsAppWorker().catch(e => console.error('[wa] startup', e.message))
 })
 
-process.on('SIGTERM', () => stopTelegramPolling())
-process.on('SIGINT', () => stopTelegramPolling())
+process.on('SIGTERM', () => { stopTelegramPolling(); stopWhatsAppWorker() })
+process.on('SIGINT', () => { stopTelegramPolling(); stopWhatsAppWorker() })
