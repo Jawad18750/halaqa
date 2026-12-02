@@ -229,6 +229,11 @@ function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel }) {
   const [copied, setCopied] = useState(false)
   const [help, setHelp] = useState(false)
   const alive = pairing.code && leftMs > 0
+  /* WhatsApp does not always push its notification: after 20 s, show the way that always works. */
+  useEffect(() => {
+    const t = setTimeout(() => setHelp(true), 20000)
+    return () => clearTimeout(t)
+  }, [])
   const renewing = !alive && pairing.renews
 
   async function copy() {
@@ -307,7 +312,8 @@ function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel }) {
         لم يصلني إشعار
       </button>
       {help && (
-        <ol className="wa-help">
+        <ol className="wa-help wa-help--open">
+          <li className="wa-help__lead">لا بأس، أحيانًا لا يظهر الإشعار. اكتب الرمز بهذه الطريقة:</li>
           <li>افتح واتساب على هاتفك.</li>
           <li>اضغط على <b>⋮</b> (أندرويد) أو <b>الإعدادات</b> (آيفون).</li>
           <li>اختر <b>الأجهزة المرتبطة</b>، ثم <b>ربط جهاز</b>.</li>

@@ -9998,3 +9998,5 @@ select.input { appearance: none; }
 .guardian-card__wa { display: grid; gap: var(--space-2); padding: var(--space-2) 0; }
 .guardian-card__wa-warn { margin: 0; color: var(--warning); font-size: var(--text-sm); }
 .guardian-card__wa-toggle small { display: block; }
+.wa-help--open { padding: var(--space-3) var(--space-3) var(--space-3) var(--space-3); padding-inline-start: 2em; border-radius: var(--radius-md); background: var(--tile-bg); border: 1px solid var(--border); font-size: var(--text-lg); }
+.wa-help__lead { list-style: none; margin-inline-start: -1.2em; font-weight: var(--font-bold); }
