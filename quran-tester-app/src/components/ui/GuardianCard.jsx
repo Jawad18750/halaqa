@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { guardians } from '../../api'
+import { guardians, whatsapp } from '../../api'
 import { confirmDialog } from './ConfirmDialog.jsx'
 import GuardianInviteModal from './GuardianInviteModal.jsx'
 import {
@@ -36,6 +36,41 @@ function InviteButtons({ row, sending, onSend }) {
           <span>{ch.label}</span>
         </button>
       ))}
+    </div>
+  )
+}
+
+/* The sheikh's own switch: does this guardian get the halaqa's messages at all (any channel)? */
+function NotifySwitch({ row, onToast, onRefresh }) {
+  const [off, setOff] = useState(Boolean(row.notify_off))
+  const [busy, setBusy] = useState(false)
+  async function toggle() {
+    setBusy(true)
+    try {
+      const r = await whatsapp.setGuardianNotify(row.id, off)
+      setOff(Boolean(r.notify_off))
+      onToast?.(r.notify_off ? 'لن تصل رسائل الحلقة لولي الأمر هذا' : 'ستصل رسائل الحلقة لولي الأمر هذا')
+      onRefresh?.()
+    } catch (e) {
+      onToast?.(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="guardian-card__wa">
+      {row.wa_exists === false && (
+        <p className="guardian-card__wa-warn">
+          <i className="fa-solid fa-triangle-exclamation" aria-hidden /> هذا الرقم ليس على واتساب. تأكد من الرقم.
+        </p>
+      )}
+      <label className="settings-toggle guardian-card__wa-toggle">
+        <input type="checkbox" checked={!off} onChange={toggle} disabled={busy} />
+        <span>
+          <strong>يستلم رسائل الحلقة</strong>
+          <small>{off ? 'موقوفة: لا تصله النتائج ولا الرسائل.' : 'تصله النتائج والرسائل على واتساب.'}</small>
+        </span>
+      </label>
     </div>
   )
 }
@@ -301,6 +336,7 @@ export default function GuardianCard({
 
       {variant === 'profile' && isExpanded && (
         <div className="guardian-card__profile-body">
+          <NotifySwitch row={row} onToast={onToast} onRefresh={onRefresh} />
           <div className="guardian-card__profile-toggles" role="group" aria-label="إعدادات ولي الأمر">
             {!row.is_primary && onTogglePrimary && (
               <button type="button" className="guardian-profile-toggle" onClick={() => onTogglePrimary(row)} title="تعيين ولي أساسي">
@@ -358,6 +394,10 @@ export default function GuardianCard({
             </button>
           ))}
         </div>
+      )}
+
+      {variant === 'manage' && isExpanded && (
+        <NotifySwitch row={row} onToast={onToast} onRefresh={onRefresh} />
       )}
 
       {variant === 'manage' && isExpanded && linked && (

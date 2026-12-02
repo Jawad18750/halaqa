@@ -277,7 +277,9 @@ export default function MessageLog({
       </section>
 
       <NotificationLogDetailSheet
+        key={selectedEntry?.id || 'none'}
         open={Boolean(selectedEntry)}
+        onRetried={load}
         entry={selectedEntry}
         batchItems={batchItems}
         onClose={closeSheet}

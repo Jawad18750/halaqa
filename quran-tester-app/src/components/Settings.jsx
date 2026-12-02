@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { auth } from '../api'
 import PageHeader from './ui/PageHeader.jsx'
 import SectionCard from './ui/SectionCard.jsx'
+import WhatsAppBanner from './ui/WhatsAppBanner.jsx'
 
 const WEEKDAYS = [
   { id: 'sat', label: 'السبت' },
@@ -21,7 +22,7 @@ function normalizeOverrides(input) {
   }
 }
 
-export default function Settings({ user, onBack, onSaved }) {
+export default function Settings({ user, onBack, onSaved, onOpenWhatsApp }) {
   const [sheikhName, setSheikhName] = useState(user?.sheikh_name || '')
   const [masjidName, setMasjidName] = useState(user?.masjid_name || '')
   const [studyDays, setStudyDays] = useState(user?.study_days || ['sat', 'sun', 'mon', 'tue', 'wed'])
@@ -101,7 +102,9 @@ export default function Settings({ user, onBack, onSaved }) {
 
   return (
     <div className="stack settings-page">
-      <PageHeader title="إعدادات الحلقة" subtitle="تظهر في دعوات Telegram ورسائل النتائج" onBack={onBack} />
+      <PageHeader title="إعدادات الحلقة" subtitle="تظهر في رسائل النتائج لأولياء الأمور" onBack={onBack} />
+
+      {onOpenWhatsApp && <WhatsAppBanner onOpen={onOpenWhatsApp} always />}
 
       {toast && (
         <div className="alert alert--success" role="status">
