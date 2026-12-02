@@ -90,26 +90,34 @@ export default function SessionCard({
       </div>
 
       <footer className="session-card__foot meta">
-        <span>{dayName(session.attempt_day)}</span>
-        <div className="session-card__actions">
-          {onNotify && (
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm session-card__notify"
-              aria-label="إرسال النتيجة لولي الأمر"
-              disabled={notifyBusy}
-              onClick={onNotify}
-            >
-              <i className="fa-brands fa-telegram" aria-hidden />
-              {notifyBusy ? 'جاري الإرسال…' : 'إرسال للولي'}
-            </button>
-          )}
-          {onDelete && (
-            <button type="button" className="btn btn--ghost btn--sm session-card__delete" aria-label="حذف المحاولة" onClick={onDelete}>
-              <i className="fa-solid fa-trash" />
-            </button>
-          )}
-        </div>
+        <span className="session-card__day">{dayName(session.attempt_day)}</span>
+        {(onDelete || onNotify) && (
+          <div className="session-card__actions">
+            {onDelete && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm session-card__delete"
+                aria-label="حذف المحاولة"
+                onClick={onDelete}
+              >
+                <i className="fa-solid fa-trash" aria-hidden />
+                <span>حذف</span>
+              </button>
+            )}
+            {onNotify && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm session-card__notify"
+                aria-label="إرسال النتيجة لولي الأمر"
+                disabled={notifyBusy}
+                onClick={onNotify}
+              >
+                <i className="fa-brands fa-telegram" aria-hidden />
+                <span>{notifyBusy ? 'جاري الإرسال…' : 'إرسال للولي'}</span>
+              </button>
+            )}
+          </div>
+        )}
       </footer>
     </article>
   )
