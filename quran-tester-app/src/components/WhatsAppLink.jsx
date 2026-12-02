@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { whatsapp } from '../api'
 import PageHeader from './ui/PageHeader.jsx'
+import { GUIDE_STEPS, detectPlatform, guideText, GuidePicture, CodeScreen } from './ui/WhatsAppGuide.jsx'
 
 /*
  * «واتساب»: the sheikh links his own number, once, by a pairing code.
@@ -34,12 +35,18 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
   const [justLinked, setJustLinked] = useState(false)
   const [confirmUnlink, setConfirmUnlink] = useState(false)
   const [relinking, setRelinking] = useState(false)
+  /* The guide to WhatsApp's code screen: steps 1–4 before the code is asked for (so it does not expire on the way). */
+  const [guide, setGuide] = useState(0)
+  const [review, setReview] = useState(0)
+  const [platform, setPlatform] = useState(detectPlatform)
   const expiresAt = useRef(0)
   const [, setTick] = useState(0)
   const lastStatus = useRef(null)
 
   const apply = useCallback((s) => {
     if (!s) return
+    /* Only a link that just finished closes the guide; a routine refresh while relinking must not. */
+    const finished = lastStatus.current !== 'connected' && s.status === 'connected'
     if (lastStatus.current === 'pending' && s.status === 'connected') setJustLinked(true)
     /* A new state is a new screen: show it from its top (the success line, the warning). */
     if (lastStatus.current && lastStatus.current !== s.status) {
@@ -48,7 +55,7 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
     lastStatus.current = s.status
     if (s.pairing) expiresAt.current = Date.now() + (s.pairing.ttlMs || 0)
     setState(s)
-    if (s.status === 'connected') setRelinking(false)
+    if (finished) { setRelinking(false); setGuide(0); setReview(0) }
   }, [])
 
   const refresh = useCallback(async () => {
@@ -89,6 +96,8 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
         setJustLinked(true)
         await refresh()
       } else if (r?.pairing) {
+        setGuide(0)
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch { /* old browsers */ }
         lastStatus.current = 'pending'
         expiresAt.current = Date.now() + (r.pairing.ttlMs || 0)
         setState(prev => ({ ...(prev || {}), status: 'pending', pairing: r.pairing }))
@@ -112,7 +121,11 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
   }
 
   const status = state.status
-  const showStart = status === 'unlinked' || relinking
+  const showStart = (status === 'unlinked' || relinking) && !guide
+  const goStep = (n) => {
+    setGuide(n)
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch { /* old browsers */ }
+  }
 
   return (
     <div className="stack wa-page">
@@ -123,8 +136,34 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
       )}
       {error && <div className="alert alert--error" role="alert">{error}</div>}
 
-      {status === 'pending' && state.pairing && (
+      {guide > 0 && status !== 'pending' && (
+        <Guide
+          step={guide}
+          platform={platform}
+          setPlatform={setPlatform}
+          busy={busy === 'link'}
+          onPrev={() => goStep(guide - 1)}
+          onNext={() => goStep(guide + 1)}
+          onReady={() => run('link', () => whatsapp.link(phone))}
+          readyLabel="أنا على هذه الشاشة، أظهر الرمز"
+        />
+      )}
+
+      {status === 'pending' && review > 0 && (
+        <Guide
+          step={review}
+          platform={platform}
+          setPlatform={setPlatform}
+          onPrev={() => setReview(review - 1)}
+          onNext={() => setReview(review + 1)}
+          onReady={() => setReview(0)}
+          readyLabel="رجوع إلى الرمز"
+        />
+      )}
+
+      {status === 'pending' && state.pairing && !review && (
         <CodeStep
+          onReview={() => setReview(1)}
           pairing={state.pairing}
           leftMs={Math.max(0, expiresAt.current - Date.now())}
           busy={busy}
@@ -151,13 +190,13 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
         <Disconnected
           state={state}
           busy={busy}
-          onRelink={() => run('link', () => whatsapp.link(state.phone))}
+          onRelink={() => { setPhone(formatPhone(state.phone)); goStep(1) }}
           onOther={() => { setRelinking(true); setPhone('') }}
           onUnlink={() => run('unlink', () => whatsapp.unlink())}
         />
       )}
 
-      {showStart && status !== 'pending' && (
+      {showStart && status !== 'pending' && !guide && (
         <Start
           phone={phone}
           setPhone={setPhone}
@@ -165,7 +204,12 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
           disabled={!state.configured}
           relinking={relinking}
           onCancelRelink={relinking ? () => setRelinking(false) : null}
-          onSubmit={() => run('link', () => whatsapp.link(phone))}
+          onSubmit={() => {
+            const digits = phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '')
+            if (digits.length < 9) { setError('رقم الهاتف غير مكتمل. اكتبه كاملًا، مثل 0912345678.'); return }
+            setError('')
+            goStep(1)
+          }}
         />
       )}
     </div>
@@ -212,9 +256,10 @@ function Start({ phone, setPhone, busy, disabled, relinking, onCancelRelink, onS
         </label>
         <button type="submit" className="btn btn--primary wa-big-btn" disabled={disabled || !phone.trim() || busy === 'link'}>
           {busy === 'link'
-            ? <><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> جارٍ طلب الرمز… (قد يأخذ عشر ثوانٍ)</>
-            : <>التالي: احصل على رمز الربط</>}
+            ? <><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> لحظة…</>
+            : <>التالي</>}
         </button>
+        <p className="wa-under">بعدها نريك خطوة بخطوة، بالصور، أين تضغط في واتساب.</p>
         {onCancelRelink && (
           <button type="button" className="btn btn--ghost" onClick={onCancelRelink}>رجوع</button>
         )}
@@ -223,17 +268,60 @@ function Start({ phone, setPhone, busy, disabled, relinking, onCancelRelink, onS
   )
 }
 
-/* ── step 2: the code ───────────────────────────────────────────────── */
+/* ── steps 1–4: to WhatsApp's code screen, with pictures ─────────────── */
 
-function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel }) {
+function Guide({ step, platform, setPlatform, busy, onPrev, onNext, onReady, readyLabel }) {
+  const t = guideText(platform, step)
+  const last = step === GUIDE_STEPS
+  return (
+    <section className="wa-card appear" aria-live="polite">
+      <div className="wa-guide-head">
+        <p className="wa-step-tag">الخطوة {step} من {GUIDE_STEPS + 1}</p>
+        <div className="wa-platform" role="group" aria-label="نوع الهاتف">
+          <button type="button" className={platform === 'android' ? 'is-on' : ''} onClick={() => setPlatform('android')} aria-pressed={platform === 'android'}>
+            <i className="fa-brands fa-android" aria-hidden="true" /> أندرويد
+          </button>
+          <button type="button" className={platform === 'ios' ? 'is-on' : ''} onClick={() => setPlatform('ios')} aria-pressed={platform === 'ios'}>
+            <i className="fa-brands fa-apple" aria-hidden="true" /> آيفون
+          </button>
+        </div>
+      </div>
+      <div className="wa-dots" aria-hidden="true">
+        {Array.from({ length: GUIDE_STEPS + 1 }, (_, i) => <span key={i} className={i < step ? 'is-done' : ''} />)}
+      </div>
+
+      <h2 className="wa-title">{t.title}</h2>
+      <p className="wa-lead">{t.body}</p>
+
+      <GuidePicture step={step} platform={platform} />
+      <p className="wa-mock-note">الصورة للتوضيح، وقد يختلف شكلها قليلًا في هاتفك.</p>
+
+      {last ? (
+        <>
+          <p className="wa-lead wa-lead--strong">عندما تظهر لك شاشة «أدخل الرمز» على هاتفك، اضغط الزر:</p>
+          <button type="button" className="btn btn--primary wa-big-btn" onClick={onReady} disabled={busy}>
+            {busy ? <><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> جارٍ طلب الرمز… (قد يأخذ عشر ثوانٍ)</> : readyLabel}
+          </button>
+        </>
+      ) : (
+        <button type="button" className="btn btn--primary wa-big-btn" onClick={onNext}>
+          تم، التالي
+        </button>
+      )}
+      {step > 1 && (
+        <button type="button" className="btn btn--ghost wa-cancel" onClick={onPrev}>
+          <i className="fa-solid fa-arrow-right" aria-hidden="true" /> الخطوة السابقة
+        </button>
+      )}
+    </section>
+  )
+}
+
+/* ── step 5: the code ───────────────────────────────────────────────── */
+
+function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel, onReview }) {
   const [copied, setCopied] = useState(false)
-  const [help, setHelp] = useState(false)
   const alive = pairing.code && leftMs > 0
-  /* WhatsApp does not always push its notification: after 20 s, show the way that always works. */
-  useEffect(() => {
-    const t = setTimeout(() => setHelp(true), 20000)
-    return () => clearTimeout(t)
-  }, [])
   const renewing = !alive && pairing.renews
 
   async function copy() {
@@ -246,8 +334,11 @@ function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel }) {
 
   return (
     <section className="wa-card appear" aria-live="polite">
-      <p className="wa-step-tag">الخطوة الأخيرة</p>
-      <h2 className="wa-title">اكتب هذا الرمز في واتساب على هاتفك</h2>
+      <p className="wa-step-tag">الخطوة {GUIDE_STEPS + 1} من {GUIDE_STEPS + 1}، الأخيرة</p>
+      <div className="wa-dots" aria-hidden="true">
+        {Array.from({ length: GUIDE_STEPS + 1 }, (_, i) => <span key={i} className="is-done" />)}
+      </div>
+      <h2 className="wa-title">اكتب هذا الرمز في هاتفك</h2>
 
       {alive ? (
         <>
@@ -266,61 +357,32 @@ function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel }) {
           <div className="wa-timer-bar" aria-hidden="true">
             <span style={{ width: `${Math.min(100, (leftMs / (pairing.lifeMs || 148000)) * 100)}%` }} />
           </div>
+          <CodeScreen code={pairing.code} />
+          <p className="wa-wait">
+            <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" />
+            ننتظر أن تكتب الرمز… ستتغيّر هذه الصفحة وحدها إلى «تم الربط».
+          </p>
         </>
       ) : renewing ? (
-        <div className="wa-code wa-code--wait"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> نجهّز رمزًا جديدًا…</div>
+        <div className="wa-code wa-code--wait"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> نجهّز رمزًا جديدًا… اكتب الرمز الجديد عندما يظهر.</div>
       ) : (
         <div className="stack">
-          <p className="wa-expired">انتهت صلاحية الرمز. لا بأس، اطلب رمزًا جديدًا.</p>
+          <p className="wa-expired">انتهت صلاحية الرمز. لا بأس، اطلب رمزًا جديدًا واكتبه في نفس الشاشة على هاتفك.</p>
           <button type="button" className="btn btn--primary wa-big-btn" onClick={onNewCode} disabled={busy === 'code'}>
             {busy === 'code' ? <><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> جارٍ الطلب…</> : 'رمز جديد'}
           </button>
         </div>
       )}
 
-      <ol className="wa-steps">
-        <li>
-          <span className="wa-steps__num">1</span>
-          <div>
-            <strong>انظر إلى هاتفك.</strong> سيصلك إشعار من واتساب يشبه هذا:
-            <div className="wa-notif" aria-hidden="true">
-              <i className="fa-brands fa-whatsapp" />
-              <div>
-                <b>WhatsApp</b>
-                <span>أدخل الرمز لربط جهاز جديد</span>
-              </div>
-            </div>
-          </div>
-        </li>
-        <li>
-          <span className="wa-steps__num">2</span>
-          <div><strong>اضغط على الإشعار</strong>، ثم اكتب الرمز الظاهر هنا بالأعلى.</div>
-        </li>
-        <li>
-          <span className="wa-steps__num">3</span>
-          <div><strong>انتظر قليلًا.</strong> ستتغيّر هذه الصفحة وحدها إلى «تم الربط».</div>
-        </li>
-      </ol>
-
       <p className="wa-tip">
         <i className="fa-solid fa-lightbulb" aria-hidden="true" />
-        إن كنت تفتح هذه الصفحة على نفس الهاتف: اضغط «نسخ الرمز» أولًا، ثم افتح الإشعار والصق الرمز.
+        إن كنت تفتح هذه الصفحة على نفس الهاتف: اضغط «نسخ الرمز» أولًا، ثم ارجع إلى واتساب والصق الرمز.
+        وإن ظهر لك إشعار من واتساب يطلب الرمز، فاضغط عليه واكتب الرمز فيه.
       </p>
 
-      <button type="button" className="wa-help-toggle" onClick={() => setHelp(h => !h)} aria-expanded={help}>
-        <i className={`fa-solid ${help ? 'fa-chevron-up' : 'fa-chevron-down'}`} aria-hidden="true" />
-        لم يصلني إشعار
+      <button type="button" className="wa-help-toggle" onClick={onReview}>
+        <i className="fa-solid fa-route" aria-hidden="true" /> كيف أصل إلى شاشة الرمز في هاتفي؟
       </button>
-      {help && (
-        <ol className="wa-help wa-help--open">
-          <li className="wa-help__lead">لا بأس، أحيانًا لا يظهر الإشعار. اكتب الرمز بهذه الطريقة:</li>
-          <li>افتح واتساب على هاتفك.</li>
-          <li>اضغط على <b>⋮</b> (أندرويد) أو <b>الإعدادات</b> (آيفون).</li>
-          <li>اختر <b>الأجهزة المرتبطة</b>، ثم <b>ربط جهاز</b>.</li>
-          <li>في الأسفل اختر <b>الربط برقم الهاتف بدلًا من ذلك</b>.</li>
-          <li>اكتب الرمز الظاهر هنا.</li>
-        </ol>
-      )}
 
       <button type="button" className="btn btn--ghost wa-cancel" onClick={onCancel} disabled={busy === 'cancel'}>
         إلغاء
