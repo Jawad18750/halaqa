@@ -1,0 +1,390 @@
+fatura's patch to wuzapi v1.1.0 (49bf3dd7d15117954781a317fe61d71dfcca2f03): a send-only, quiet bridge.
+Applied by install.sh; README.md «The patch» says what each part does. An upgrade re-checks every hunk.
+
+diff --git a/fatura_inbound.go b/fatura_inbound.go
+new file mode 100644
+index 0000000..d035f66
+--- /dev/null
++++ b/fatura_inbound.go
+@@ -0,0 +1,251 @@
++package main
++
++// fatura: «فواتير المشتريات على رقم النشاط» (2026-11-12). The send-only bridge
++// still drops everything a merchant's number receives, EXCEPT, for a business
++// that switched it on, messages from its own purchasing clerks, by phone:
++//   - a photo, always (a receipt);
++//   - a typed line or a voice note, only while مسعود waits on that clerk's
++//     answer (`textsUntil`), so a merchant's chat with his clerk is never read
++//     outside the minutes it is about a receipt.
++// Groups, broadcasts, statuses, calls and everyone else are dropped unread as
++// before: nothing logged, stored or downloaded. The allowed phones come from
++// the sidecar alone (POST /admin/fatura/inbound) and are kept in
++// FATURA_INBOUND_FILE so a restart does not forget them. A message let through
++// is downloaded in memory and posted to FATURA_INBOUND_URL with
++// FATURA_INBOUND_SECRET; this bridge keeps no copy.
++
++import (
++	"bytes"
++	"context"
++	"encoding/base64"
++	"encoding/json"
++	"errors"
++	"net/http"
++	"os"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/rs/zerolog/log"
++	"go.mau.fi/whatsmeow"
++	"go.mau.fi/whatsmeow/types"
++	"go.mau.fi/whatsmeow/types/events"
++)
++
++const faturaInboundMaxBytes = 16 << 20
++
++type faturaInboundPhone struct {
++	Phone      string `json:"phone"`
++	TextsUntil int64  `json:"textsUntil"`
++}
++
++var faturaInbound = struct {
++	sync.RWMutex
++	loaded bool
++	byUser map[string]map[string]int64
++}{byUser: map[string]map[string]int64{}}
++
++func faturaInboundLoad() {
++	faturaInbound.Lock()
++	defer faturaInbound.Unlock()
++	if faturaInbound.loaded {
++		return
++	}
++	faturaInbound.loaded = true
++	path := os.Getenv("FATURA_INBOUND_FILE")
++	if path == "" {
++		return
++	}
++	raw, err := os.ReadFile(path)
++	if err != nil {
++		return
++	}
++	saved := map[string][]faturaInboundPhone{}
++	if json.Unmarshal(raw, &saved) != nil {
++		return
++	}
++	for user, phones := range saved {
++		m := map[string]int64{}
++		for _, p := range phones {
++			if d := faturaDigits(p.Phone); d != "" {
++				m[d] = p.TextsUntil
++			}
++		}
++		if len(m) > 0 {
++			faturaInbound.byUser[user] = m
++		}
++	}
++}
++
++// faturaInboundSave writes the whole list; called with the lock held.
++func faturaInboundSave() {
++	path := os.Getenv("FATURA_INBOUND_FILE")
++	if path == "" {
++		return
++	}
++	out := map[string][]faturaInboundPhone{}
++	for user, m := range faturaInbound.byUser {
++		for phone, until := range m {
++			out[user] = append(out[user], faturaInboundPhone{Phone: phone, TextsUntil: until})
++		}
++	}
++	raw, err := json.Marshal(out)
++	if err != nil {
++		return
++	}
++	tmp := path + ".tmp"
++	if os.WriteFile(tmp, raw, 0600) == nil {
++		_ = os.Rename(tmp, path)
++	}
++}
++
++func faturaDigits(s string) string {
++	var b strings.Builder
++	for _, r := range s {
++		if r >= '0' && r <= '9' {
++			b.WriteRune(r)
++		}
++	}
++	d := b.String()
++	if len(d) < 8 || len(d) > 15 {
++		return ""
++	}
++	return d
++}
++
++// faturaSetInbound: POST /admin/fatura/inbound {"user": "<bridge user id>", "phones": [{"phone", "textsUntil"}]}
++// replaces that user's list; an empty list switches receiving off for it.
++func (s *server) faturaSetInbound() http.HandlerFunc {
++	return func(w http.ResponseWriter, r *http.Request) {
++		var body struct {
++			User   string               `json:"user"`
++			Phones []faturaInboundPhone `json:"phones"`
++		}
++		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil || strings.TrimSpace(body.User) == "" || len(body.Phones) > 200 {
++			s.Respond(w, r, http.StatusBadRequest, errors.New("bad request"))
++			return
++		}
++		faturaInboundLoad()
++		m := map[string]int64{}
++		for _, p := range body.Phones {
++			if d := faturaDigits(p.Phone); d != "" {
++				m[d] = p.TextsUntil
++			}
++		}
++		faturaInbound.Lock()
++		if len(m) == 0 {
++			delete(faturaInbound.byUser, body.User)
++		} else {
++			faturaInbound.byUser[body.User] = m
++		}
++		faturaInboundSave()
++		faturaInbound.Unlock()
++		raw, _ := json.Marshal(map[string]interface{}{"user": body.User, "phones": len(m)})
++		s.Respond(w, r, http.StatusOK, string(raw))
++	}
++}
++
++// faturaSenderPhone: the sender's phone digits, resolving a privacy LID through the session's own map; "" when unknown.
++func faturaSenderPhone(mycli *MyClient, info types.MessageInfo) string {
++	j := info.Sender
++	if j.Server == types.HiddenUserServer {
++		if info.SenderAlt.Server == types.DefaultUserServer {
++			j = info.SenderAlt
++		} else if mycli.WAClient != nil && mycli.WAClient.Store != nil && mycli.WAClient.Store.LIDs != nil {
++			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
++			pn, err := mycli.WAClient.Store.LIDs.GetPNForLID(ctx, j.ToNonAD())
++			cancel()
++			if err != nil || pn.User == "" {
++				return ""
++			}
++			j = pn
++		} else {
++			return ""
++		}
++	}
++	if j.Server != types.DefaultUserServer {
++		return ""
++	}
++	return faturaDigits(j.User)
++}
++
++// faturaMaybeForward: called for every event the send-only bridge would drop. Lets a clerk's receipt through, nothing else.
++func faturaMaybeForward(mycli *MyClient, rawEvt interface{}) {
++	evt, ok := rawEvt.(*events.Message)
++	if !ok || evt == nil || evt.Message == nil || evt.Info.IsFromMe || evt.Info.IsGroup {
++		return
++	}
++	if evt.Info.Chat.Server != types.DefaultUserServer && evt.Info.Chat.Server != types.HiddenUserServer {
++		return
++	}
++	target := os.Getenv("FATURA_INBOUND_URL")
++	if target == "" {
++		return
++	}
++	faturaInboundLoad()
++	faturaInbound.RLock()
++	allowed := faturaInbound.byUser[mycli.userID]
++	empty := len(allowed) == 0
++	faturaInbound.RUnlock()
++	if empty {
++		return
++	}
++	phone := faturaSenderPhone(mycli, evt.Info)
++	if phone == "" {
++		return
++	}
++	faturaInbound.RLock()
++	until, known := allowed[phone]
++	faturaInbound.RUnlock()
++	if !known {
++		return
++	}
++	open := time.Now().Unix() < until
++	msg := evt.Message
++	kind, mime, text := "", "", ""
++	var media whatsmeow.DownloadableMessage
++	switch {
++	case msg.GetImageMessage() != nil:
++		img := msg.GetImageMessage()
++		kind, mime, text, media = "image", img.GetMimetype(), img.GetCaption(), img
++	case open && msg.GetAudioMessage() != nil:
++		a := msg.GetAudioMessage()
++		kind, mime, media = "audio", a.GetMimetype(), a
++	case open && msg.GetConversation() != "":
++		kind, text = "text", msg.GetConversation()
++	case open && msg.GetExtendedTextMessage() != nil:
++		kind, text = "text", msg.GetExtendedTextMessage().GetText()
++	default:
++		return
++	}
++	user, id, at := mycli.userID, evt.Info.ID, evt.Info.Timestamp.Unix()
++	safeGo("fatura-inbound", func() {
++		body := map[string]interface{}{"user": user, "phone": phone, "id": id, "kind": kind, "mime": mime, "text": text, "at": at}
++		if media != nil {
++			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
++			data, err := mycli.WAClient.Download(ctx, media)
++			cancel()
++			if err != nil || len(data) == 0 || len(data) > faturaInboundMaxBytes {
++				log.Warn().Str("user", user).Msg("fatura-inbound: a clerk's media could not be fetched")
++				return
++			}
++			body["data"] = base64.StdEncoding.EncodeToString(data)
++		}
++		raw, err := json.Marshal(body)
++		if err != nil {
++			return
++		}
++		req, err := http.NewRequest(http.MethodPost, target, bytes.NewReader(raw))
++		if err != nil {
++			return
++		}
++		req.Header.Set("Content-Type", "application/json")
++		req.Header.Set("X-Fatura-Inbound", os.Getenv("FATURA_INBOUND_SECRET"))
++		res, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
++		if err != nil {
++			log.Warn().Str("user", user).Msg("fatura-inbound: the sidecar did not take a clerk's message")
++			return
++		}
++		res.Body.Close()
++	})
++}
+diff --git a/main.go b/main.go
+index a460d5c..f61e9ab 100644
+--- a/main.go
++++ b/main.go
+@@ -227,6 +227,9 @@ func isPrivateOrLoopback(ip net.IP) bool {
+ func main() {
+ 	// Configure logging after loading .env, before emitting startup messages.
+ 	err := loadEnvAndConfigureLogging()
++	// fatura: the send-only bridge logs at warn unless FATURA_LOG_LEVEL says otherwise; below warn, info lines
++	// carry session tokens and QR data. Wins over LOG_LEVEL when FATURA_NO_INBOUND=1.
++	faturaConfigureLogLevel()
+ 	if err != nil {
+ 		log.Warn().Err(err).Msg("It was not possible to load the .env file (it may not exist).")
+ 	}
+@@ -323,6 +326,11 @@ func main() {
+ 		log.Fatal().Err(err).Msg("Invalid automatic session presence configuration")
+ 	}
+ 	automaticPresence = configuredPresence
++	// fatura: idle, a send-only device stays «unavailable» whatever WUZAPI_AUTO_PRESENCE says; one marked available
++	// silences the merchant's phone. The sidecar marks it available only while it types and sends.
++	if faturaNoInbound() {
++		automaticPresence = types.PresenceUnavailable
++	}
+ 	log.Info().Str("presence", string(automaticPresence)).Msg("Automatic session presence configured")
+ 
+ 	if v := os.Getenv("WUZAPI_SOCKET_RECOVERY"); v != "" {
+@@ -639,3 +647,16 @@ func startStdioMode(s *server) {
+ 	}
+ 	log.Info().Msg("Stdio server exited properly")
+ }
++
++// faturaConfigureLogLevel: FATURA_LOG_LEVEL when set and valid; else warn for the send-only bridge
++// (FATURA_NO_INBOUND=1); else stock (LOG_LEVEL, or everything).
++func faturaConfigureLogLevel() {
++	switch v := strings.ToLower(strings.TrimSpace(os.Getenv("FATURA_LOG_LEVEL"))); v {
++	case "trace", "debug", "info", "warn", "error":
++		configureLogLevel(v)
++		return
++	}
++	if faturaNoInbound() {
++		zerolog.SetGlobalLevel(zerolog.WarnLevel)
++	}
++}
+diff --git a/routes.go b/routes.go
+index ede79a7..e601289 100644
+--- a/routes.go
++++ b/routes.go
+@@ -62,6 +62,8 @@ func (s *server) routes() {
+ 	adminRoutes.Handle("/proxy-pool", s.AddProxyPoolEntry()).Methods("POST")
+ 	adminRoutes.Handle("/proxy-pool/{id}", s.EditProxyPoolEntry()).Methods("PUT")
+ 	adminRoutes.Handle("/proxy-pool/{id}", s.DeleteProxyPoolEntry()).Methods("DELETE")
++	// fatura: the phones whose receipts a business's own number may pass on (fatura_inbound.go).
++	adminRoutes.Handle("/fatura/inbound", s.faturaSetInbound()).Methods("POST")
+ 
+ 	c := alice.New()
+ 	c = c.Append(s.authalice)
+diff --git a/wmiau.go b/wmiau.go
+index 882322c..6f1e1a8 100644
+--- a/wmiau.go
++++ b/wmiau.go
+@@ -577,6 +577,8 @@ func (s *server) startClient(userID string, textjid string, token string, kill c
+ 	clientManager.SetWhatsmeowClient(userID, client)
+ 
+ 	s.configureHistorySyncClient(client, userID)
++	// fatura: never download the history blobs at all (FATURA_NO_INBOUND=1).
++	client.ManualHistorySyncDownload = faturaNoInbound()
+ 
+ 	mycli := MyClient{
+ 		WAClient:       client,
+@@ -668,7 +670,18 @@ func (s *server) startClient(userID string, textjid string, token string, kill c
+ 
+ 			myuserinfo, found := userinfocache.Get(token)
+ 
+-			for evt := range qrChan {
++			// fatura: a pairing ended by /session/disconnect ends here at once. Upstream's channel only closes once
++			// whatsmeow's QR emitter runs, so a kill before the first QR left this socket open until it showed one.
++			for {
++				var evt whatsmeow.QRChannelItem
++				ok := false
++				select {
++				case evt, ok = <-qrChan:
++				case <-ctx.Done():
++				}
++				if !ok {
++					break
++				}
+ 				if evt.Event == "code" {
+ 					// Display QR code in terminal (useful for testing/developing)
+ 					// Skip in stdio mode to avoid breaking JSON-RPC
+@@ -846,6 +859,15 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
+ 	dowebhook := 0
+ 	path := ""
+ 
++	// fatura: a send-only bridge (FATURA_NO_INBOUND=1) handles the session's own life and nothing else. Messages,
++	// receipts, presences, calls, history, contacts' pictures and app state are dropped here unread: no log
++	// line, no database row, no webhook (calls included: a merchant's callers never reach this box).
++	if faturaNoInbound() && !faturaKeeps(rawEvt) {
++		// fatura: except a business's own purchasing clerks' receipts, when it switched that on (fatura_inbound.go).
++		faturaMaybeForward(mycli, rawEvt)
++		return
++	}
++
+ 	switch evt := rawEvt.(type) {
+ 	case *events.AppStateSyncComplete:
+ 		if len(mycli.WAClient.Store.PushName) > 0 && evt.Name == appstate.WAPatchCriticalBlock {
+@@ -1706,3 +1728,24 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
+ 		sendEventWithWebHook(mycli, postmap, path)
+ 	}
+ }
++
++// fatura: FATURA_NO_INBOUND=1 makes this a send-only bridge. Nothing a merchant
++// receives is downloaded, stored or forwarded, and the linked device stays
++// «unavailable» so the merchant's phone keeps its own notifications (a linked
++// device marked available silences them).
++func faturaNoInbound() bool {
++	return os.Getenv("FATURA_NO_INBOUND") == "1"
++}
++
++// faturaKeeps: the events a send-only linked device needs: pairing, connecting, staying logged in, and being told
++// when it is not. Everything else is dropped by myEventHandler when FATURA_NO_INBOUND=1.
++func faturaKeeps(rawEvt interface{}) bool {
++	switch rawEvt.(type) {
++	case *events.AppStateSyncComplete, *events.Connected, *events.PushNameSetting, *events.PairSuccess, *events.PairError,
++		*events.StreamReplaced, *events.StreamError, *events.LoggedOut, *events.Disconnected, *events.ConnectFailure,
++		*events.KeepAliveRestored, *events.KeepAliveTimeout, *events.ClientOutdated, *events.TemporaryBan,
++		*events.OfflineSyncCompleted, *events.PairPasskeyRequest, *events.PairPasskeyConfirmation, *events.PairPasskeyError:
++		return true
++	}
++	return false
++}
