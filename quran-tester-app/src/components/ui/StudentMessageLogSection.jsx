@@ -43,6 +43,7 @@ export default function StudentMessageLogSection({
         </button>
       )}
       <NotificationLogDetailSheet
+        key={selectedEntry?.id || 'none'}
         open={Boolean(selectedEntry)}
         entry={selectedEntry}
         onClose={() => setSelectedEntry(null)}

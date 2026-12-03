@@ -25,9 +25,10 @@ const NAV_GROUPS = [
   {
     label: 'إعدادات',
     items: [
+      { view: 'whatsapp', icon: 'fa-brands fa-whatsapp', label: 'واتساب' },
       { view: 'settings', icon: 'fa-gear', label: 'إعدادات الحلقة' },
       { view: 'backup', icon: 'fa-cloud-arrow-down', label: 'النسخ الاحتياطي' },
-      { view: 'broadcast', icon: 'fa-paper-plane', label: 'رسائل Telegram' },
+      { view: 'broadcast', icon: 'fa-paper-plane', label: 'رسائل لأولياء الأمور' },
       { view: 'about', icon: 'fa-circle-info', label: 'عن التطبيق' },
       { view: 'privacy', icon: 'fa-user-shield', label: 'الخصوصية' },
     ],
@@ -108,7 +109,7 @@ export default function Drawer({ open, onClose, user, currentView, onAuthed, onN
                         className={`nav-item ${currentView === item.view ? 'nav-item--active' : ''}`}
                         onClick={() => { onNavigate(item.view); onClose() }}
                       >
-                        <i className={`fa-solid ${item.icon}`} />
+                        <i className={item.icon.startsWith("fa-brands") ? item.icon : `fa-solid ${item.icon}`} />
                         {item.label}
                       </button>
                     ))}

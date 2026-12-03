@@ -296,3 +296,31 @@ export const backup = {
     })
   }
 }
+
+/* WhatsApp from the sheikh's own number (server/src/routes/whatsapp.js). */
+export const whatsapp = {
+  async status() {
+    return await request('/whatsapp')
+  },
+  async link(phone) {
+    return await request('/whatsapp/link', { method: 'POST', body: JSON.stringify({ phone }) }, 45000)
+  },
+  async newCode() {
+    return await request('/whatsapp/new-code', { method: 'POST' }, 45000)
+  },
+  async cancel() {
+    return await request('/whatsapp/cancel', { method: 'POST' })
+  },
+  async unlink() {
+    return await request('/whatsapp/unlink', { method: 'POST' }, 30000)
+  },
+  async pause(paused) {
+    return await request('/whatsapp/pause', { method: 'POST', body: JSON.stringify({ paused }) })
+  },
+  async retry(logId) {
+    return await request(`/whatsapp/retry/${logId}`, { method: 'POST' })
+  },
+  async setGuardianNotify(guardianId, on) {
+    return await request(`/whatsapp/guardians/${guardianId}/notify`, { method: 'POST', body: JSON.stringify({ on }) })
+  },
+}

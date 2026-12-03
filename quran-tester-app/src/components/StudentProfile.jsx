@@ -366,11 +366,12 @@ export default function StudentProfile({
                           </button>
                           <button
                             type="button"
-                            className="btn btn--ghost btn--sm"
+                            className="btn btn--ghost btn--sm session-row-actions__delete"
                             aria-label="حذف المحاولة"
                             onClick={() => deleteSession(r.id)}
                           >
                             <i className="fa-solid fa-trash" aria-hidden />
+                            <span className="session-row-actions__label">حذف</span>
                           </button>
                         </div>
                       </td>

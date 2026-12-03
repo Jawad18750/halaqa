@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import SheetModalFrame from './SheetModalFrame.jsx'
+import { whatsapp } from '../../api'
 import {
   entryBody,
   recipientLine,
   statusLabel,
+  channelIcon,
   typeLabel,
 } from '../../lib/notificationLog.js'
 
@@ -19,12 +22,27 @@ export default function NotificationLogDetailSheet({
   onOpenStudent,
   onOpenGuardians,
   onOpenAttendanceLog,
+  onRetried,
 }) {
+  const [retry, setRetry] = useState({ busy: false, done: '', error: '' })
   if (!open || !entry) return null
 
   const type = entry.notification_type
     || (entry.status === 'telegram_linked' ? 'telegram_linked' : null)
+  const isWa = entry.channel === 'whatsapp'
   const showFix = ['failed', 'no_telegram_link'].includes(entry.status) && entry.guardian_id
+  const showRetry = isWa && entry.status === 'failed' && !retry.done
+
+  async function doRetry() {
+    setRetry({ busy: true, done: '', error: '' })
+    try {
+      const r = await whatsapp.retry(entry.id)
+      setRetry({ busy: false, done: r.status === 'held' ? 'ستُرسل بعد إعادة ربط واتساب' : 'أُعيدت إلى قائمة الإرسال', error: '' })
+      onRetried?.()
+    } catch (e) {
+      setRetry({ busy: false, done: '', error: e.message })
+    }
+  }
   const showSession = entry.session_id && entry.student_id
   const showAttendance = entry.notification_type === 'weekly_attendance'
 
@@ -47,6 +65,7 @@ export default function NotificationLogDetailSheet({
         <div className="notification-log-sheet__meta">
           <span className="notification-log__type">{typeLabel(type)}</span>
           <span className={`notification-log__status notification-log__status--${entry.status}`}>
+            {channelIcon(entry) && <i className={channelIcon(entry).icon} aria-label={channelIcon(entry).label} />}{' '}
             {statusLabel(entry.status)}
           </span>
           <time className="meta">{formatWhen(entry.created_at)}</time>
@@ -56,7 +75,19 @@ export default function NotificationLogDetailSheet({
           <strong>المستلم:</strong> {recipientLine(entry)}
         </p>
 
-        {entry.error_detail && (
+        {entry.status === 'held' && (
+          <div className="alert alert--warning notification-log-sheet__error">
+            رقم واتساب غير متصل. ستُرسل هذه الرسالة وحدها بعد إعادة الربط.
+          </div>
+        )}
+        {entry.status === 'queued' && (
+          <div className="alert alert--info notification-log-sheet__error">
+            ستُرسل خلال دقائق. تُرسل الرسائل واحدة واحدة حفاظًا على رقمك.
+          </div>
+        )}
+        {retry.done && <div className="alert alert--success notification-log-sheet__error">{retry.done}</div>}
+        {retry.error && <div className="alert alert--error notification-log-sheet__error">{retry.error}</div>}
+        {entry.error_detail && !retry.done && (
           <div className="alert alert--error notification-log-sheet__error">
             {entry.error_detail}
           </div>
@@ -92,9 +123,14 @@ export default function NotificationLogDetailSheet({
             <i className="fa-solid fa-clipboard-list" /> سجل الحضور
           </button>
         )}
+        {showRetry && (
+          <button type="button" className="btn btn--primary" onClick={doRetry} disabled={retry.busy}>
+            <i className="fa-solid fa-rotate-right" /> {retry.busy ? 'جارٍ…' : 'إعادة المحاولة'}
+          </button>
+        )}
         {showFix && onOpenGuardians && (
-          <button type="button" className="btn btn--primary" onClick={onOpenGuardians}>
-            <i className="fa-brands fa-telegram" /> إصلاح الربط
+          <button type="button" className={`btn ${showRetry ? 'btn--ghost' : 'btn--primary'}`} onClick={onOpenGuardians}>
+            <i className="fa-solid fa-user-pen" /> {isWa ? 'تعديل رقم ولي الأمر' : 'إصلاح الربط'}
           </button>
         )}
         <button type="button" className="btn btn--ghost" onClick={onClose}>إغلاق</button>

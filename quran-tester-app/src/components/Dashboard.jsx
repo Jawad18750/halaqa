@@ -8,6 +8,7 @@ import DashboardStudentRow from './ui/DashboardStudentRow.jsx'
 import QuickAccessGrid from './ui/QuickAccessGrid.jsx'
 import AnnouncementList from './ui/AnnouncementList.jsx'
 import EmptyState from './ui/EmptyState.jsx'
+import WhatsAppBanner from './ui/WhatsAppBanner.jsx'
 
 const AT_RISK_RECENT_LIMIT = 5
 const AT_RISK_MIN_AVG = 60
@@ -363,6 +364,8 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
           <button type="button" className="btn btn--sm" onClick={load}>إعادة المحاولة</button>
         </div>
       )}
+
+      <WhatsAppBanner onOpen={() => onNavigate?.('whatsapp')} />
 
       <section className="dash-summary appear">
         <div className="dash-summary__top">

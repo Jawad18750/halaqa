@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "halaqa-api",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd '/Users/jawad/Data/halaqa-study/repo/.claude/worktrees/whatsapp-zender-59f609/server' && node src/index.js"],
+      "port": 4100
+    },
+    {
+      "name": "halaqa-web",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd '/Users/jawad/Data/halaqa-study/repo/.claude/worktrees/whatsapp-zender-59f609/quran-tester-app' && VITE_API_URL=http://localhost:4100 npx vite --port 5173 --strictPort"],
+      "port": 5173
+    }
+  ]
+}

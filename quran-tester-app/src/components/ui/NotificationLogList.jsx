@@ -2,6 +2,7 @@ import {
   entryPreview,
   recipientLine,
   statusLabel,
+  channelIcon,
   typeIcon,
   typeLabel,
 } from '../../lib/notificationLog.js'
@@ -27,6 +28,7 @@ function EntryCard({ entry, onSelect, compact = false }) {
           <span className="notification-log__type-text">{typeLabel(type)}</span>
         </span>
         <span className={`notification-log__status notification-log__status--${entry.status}`}>
+          {channelIcon(entry) && <i className={channelIcon(entry).icon} aria-label={channelIcon(entry).label} />}{' '}
           {statusLabel(entry.status)}
         </span>
       </div>

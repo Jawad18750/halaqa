@@ -24,6 +24,7 @@ export async function listGuardiansForUser(userId) {
     `select g.id, g.name, g.phone_e164, g.notes, g.created_at, g.updated_at,
             count(distinct gs.student_id)::int as student_count,
             bool_or(coalesce(gs.notify_weekly_attendance, false)) as notify_weekly_attendance,
+            g.notify_off, g.wa_exists,
             gt.telegram_chat_id is not null as telegram_linked,
             coalesce(gt.opt_out, false) as telegram_opt_out,
             gt.linked_at as telegram_linked_at,
@@ -138,6 +139,8 @@ export async function updateGuardian(userId, guardianId, { name, phone, notes })
     nextPhone = phone_e164
     fields.push(`phone_e164=$${idx++}`)
     vals.push(phone_e164)
+    /* A new number is asked again whether it is on WhatsApp. */
+    fields.push('wa_exists=null', 'wa_checked_at=null')
   }
   if (notes !== undefined) {
     fields.push(`notes=$${idx++}`)
@@ -208,6 +211,7 @@ export async function listGuardiansForStudent(userId, studentId) {
   const { rows } = await pool.query(
     `select gs.id as link_id, gs.relationship, gs.is_primary, gs.notify_on_result, gs.notify_weekly_attendance,
             g.id, g.name, g.phone_e164, g.notes,
+            g.notify_off, g.wa_exists,
             gt.telegram_chat_id is not null as telegram_linked,
             coalesce(gt.opt_out, false) as telegram_opt_out,
             gt.linked_at as telegram_linked_at,

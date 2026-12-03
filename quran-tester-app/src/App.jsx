@@ -15,6 +15,7 @@ import Broadcast from './components/Broadcast'
 import AddStudent from './components/AddStudent'
 import FreestyleRandomizer from './components/FreestyleRandomizer'
 import Settings from './components/Settings'
+import WhatsAppLink from './components/WhatsAppLink'
 import Attendance from './components/Attendance'
 import QRPrint from './components/QRPrint'
 import AttendanceOverview from './components/AttendanceOverview'
@@ -269,7 +270,10 @@ export default function App() {
         {view === 'privacy' && <Privacy onBack={goDashboard} />}
         {view === 'backup' && <Backup onBack={goDashboard} />}
         {view === 'settings' && (
-          <Settings user={user} onBack={goDashboard} onSaved={setUser} />
+          <Settings user={user} onBack={goDashboard} onSaved={setUser} onOpenWhatsApp={() => navigate('whatsapp')} />
+        )}
+        {view === 'whatsapp' && (
+          <WhatsAppLink onBack={goDashboard} onOpenMessageLog={() => navigate('messageLog')} />
         )}
         {view === 'attendance' && (
           <Attendance onBack={goDashboard} onPrint={() => navigate('qrcodes')} />

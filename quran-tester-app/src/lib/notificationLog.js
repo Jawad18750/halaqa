@@ -16,9 +16,11 @@ export const NOTIFICATION_TYPE_ICONS = {
 
 export const NOTIFICATION_STATUS_LABELS = {
   sent: 'مرسلة',
-  failed: 'فشلت',
-  no_telegram_link: 'غير مرتبط',
-  opt_out: 'إلغاء الاشتراك',
+  failed: 'لم تُرسل',
+  queued: 'بانتظار الإرسال',
+  held: 'بانتظار إعادة الربط',
+  no_telegram_link: 'لا وسيلة إرسال',
+  opt_out: 'الرسائل موقوفة',
   skipped_no_recipient: 'بدون مستلم',
   telegram_linked: 'تم الربط',
 }
@@ -35,9 +37,11 @@ export const TYPE_FILTERS = [
 export const STATUS_FILTERS = [
   { id: 'all', label: 'الكل' },
   { id: 'sent', label: 'مرسلة' },
-  { id: 'failed', label: 'فشلت' },
-  { id: 'no_telegram_link', label: 'غير مرتبط' },
-  { id: 'opt_out', label: 'إلغاء الاشتراك' },
+  { id: 'queued', label: 'بانتظار الإرسال' },
+  { id: 'held', label: 'بانتظار إعادة الربط' },
+  { id: 'failed', label: 'لم تُرسل' },
+  { id: 'no_telegram_link', label: 'لا وسيلة إرسال' },
+  { id: 'opt_out', label: 'الرسائل موقوفة' },
   { id: 'skipped_no_recipient', label: 'بدون مستلم' },
 ]
 
@@ -49,6 +53,12 @@ export function typeIcon(type) {
   return NOTIFICATION_TYPE_ICONS[type] || 'fa-envelope'
 }
 
+export function channelIcon(entry) {
+  if (entry?.channel === 'whatsapp') return { icon: 'fa-brands fa-whatsapp', label: 'واتساب' }
+  if (entry?.channel === 'telegram' && ['sent', 'failed'].includes(entry?.status)) return { icon: 'fa-brands fa-telegram', label: 'Telegram' }
+  return null
+}
+
 export function statusLabel(status) {
   return NOTIFICATION_STATUS_LABELS[status] || status || '—'
 }
@@ -57,13 +67,16 @@ export function statusLabel(status) {
 export function formatSessionNotifyResult(stats) {
   if (!stats) return 'تعذّر الإرسال'
   if (stats.skippedNoRecipient) return 'لا يوجد ولي أمر مرتبط بهذا الطالب'
-  if (stats.sent > 0) {
-    return stats.sent === 1
-      ? 'تم إرسال النتيجة إلى ولي الأمر'
-      : `تم إرسال النتيجة إلى ${stats.sent} من أولياء الأمور`
+  const queued = (stats.queued || 0)
+  if (queued > 0 || stats.sent > 0) {
+    const n = queued + (stats.sent || 0)
+    if (queued > 0) return n === 1 ? 'ستُرسل النتيجة لولي الأمر على واتساب خلال دقائق' : `ستُرسل النتيجة إلى ${n} من أولياء الأمور خلال دقائق`
+    return n === 1 ? 'تم إرسال النتيجة إلى ولي الأمر' : `تم إرسال النتيجة إلى ${n} من أولياء الأمور`
   }
-  if (stats.optOut > 0) return 'ولي الأمر أوقف الإشعارات — اطلب منه إرسال /resume للبوت'
-  if (stats.noLink > 0) return 'ولي الأمر غير مربوط على Telegram'
+  if (stats.held > 0) return 'رقم واتساب غير متصل — ستُرسل النتيجة بعد إعادة الربط'
+  if (stats.duplicate > 0) return 'أُرسلت هذه النتيجة قبل قليل'
+  if (stats.optOut > 0) return 'الرسائل موقوفة لولي الأمر هذا'
+  if (stats.noLink > 0) return 'لا توجد وسيلة إرسال — اربط واتساب من القائمة'
   if (stats.failed > 0) return 'تعذّر الإرسال — تحقق من الربط'
   return 'لم يتم الإرسال'
 }

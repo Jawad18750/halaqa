@@ -1,0 +1,57 @@
+[Unit]
+Description=Halaqa sheikhs' WhatsApp bridge (wuzapi, send-only, 127.0.0.1)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=halaqa-wa
+Group=halaqa-wa
+# The sessions (whatsmeow keys) and the users table live here, 0700, created by systemd.
+StateDirectory=halaqa-wa
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/halaqa-wa
+# The admin token, the store's encryption key, the device name and FATURA_NO_INBOUND=1.
+# Written once by install.sh (0640 root:halaqa-wa), never printed.
+EnvironmentFile=/etc/halaqa-wa/env
+# Quiet by default: wuzapi's info lines carried session tokens and QR data, and its event handler logged
+# callers' numbers. The patch reads this (an EnvironmentFile line wins over it, for a debugging session).
+Environment=FATURA_LOG_LEVEL=warn
+# Its own journal, apart from the system's: read with `journalctl --namespace=halaqa-wa`, and emptied on its
+# own (README «Logs»), without touching any other service's logs. Retention: /etc/systemd/journald@halaqa-wa.conf.
+LogNamespace=halaqa-wa
+# Loopback only: the sidecar is the one client. -skipmedia: never download a merchant's media.
+ExecStart=/opt/halaqa-wa/wuzapi -address 127.0.0.1 -port ${HALAQA_WA_PORT} -datadir /var/lib/halaqa-wa -logtype json -skipmedia
+Restart=always
+RestartSec=5
+UMask=0077
+# Hardening, like fatura-auth's and then some: its own state dir, outbound network, nothing else.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadOnlyPaths=/opt/halaqa-wa
+# wuzapi keeps per-user scratch files beside its binary (<exe>/files); the only writable spot under /opt.
+ReadWritePaths=/opt/halaqa-wa/files
+# A runaway bridge must not starve the sidecar on a 2-core box.
+MemoryMax=1G
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target
