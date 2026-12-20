@@ -164,6 +164,7 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
       {status === 'pending' && state.pairing && !review && (
         <CodeStep
           onReview={() => setReview(1)}
+          platform={platform}
           pairing={state.pairing}
           leftMs={Math.max(0, expiresAt.current - Date.now())}
           busy={busy}
@@ -296,9 +297,10 @@ function Guide({ step, platform, setPlatform, busy, onPrev, onNext, onReady, rea
       <GuidePicture step={step} platform={platform} />
       <p className="wa-mock-note">الصورة للتوضيح، وقد يختلف شكلها قليلًا في هاتفك.</p>
 
+      {last && <p className="wa-lead wa-lead--strong">عندما تظهر لك شاشة «أدخل الرمز» على هاتفك، اضغط الزر في الأسفل.</p>}
+      <div className="wa-sticky-actions">
       {last ? (
         <>
-          <p className="wa-lead wa-lead--strong">عندما تظهر لك شاشة «أدخل الرمز» على هاتفك، اضغط الزر:</p>
           <button type="button" className="btn btn--primary wa-big-btn" onClick={onReady} disabled={busy}>
             {busy ? <><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> جارٍ طلب الرمز… (قد يأخذ عشر ثوانٍ)</> : readyLabel}
           </button>
@@ -308,6 +310,7 @@ function Guide({ step, platform, setPlatform, busy, onPrev, onNext, onReady, rea
           تم، التالي
         </button>
       )}
+      </div>
       {step > 1 && (
         <button type="button" className="btn btn--ghost wa-cancel" onClick={onPrev}>
           <i className="fa-solid fa-arrow-right" aria-hidden="true" /> الخطوة السابقة
@@ -319,7 +322,7 @@ function Guide({ step, platform, setPlatform, busy, onPrev, onNext, onReady, rea
 
 /* ── step 5: the code ───────────────────────────────────────────────── */
 
-function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel, onReview }) {
+function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel, onReview, platform }) {
   const [copied, setCopied] = useState(false)
   const alive = pairing.code && leftMs > 0
   const renewing = !alive && pairing.renews
@@ -357,7 +360,7 @@ function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel, onReview }) {
           <div className="wa-timer-bar" aria-hidden="true">
             <span style={{ width: `${Math.min(100, (leftMs / (pairing.lifeMs || 148000)) * 100)}%` }} />
           </div>
-          <CodeScreen code={pairing.code} />
+          <CodeScreen code={pairing.code} platform={platform} />
           <p className="wa-wait">
             <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" />
             ننتظر أن تكتب الرمز… ستتغيّر هذه الصفحة وحدها إلى «تم الربط».

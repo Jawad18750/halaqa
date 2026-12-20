@@ -47,6 +47,12 @@ let sleep = (ms) => new Promise(r => setTimeout(r, ms))
 let rnd = Math.random
 let bridge = null
 
+/* Linking milestones, for diagnosing a link that did not take. Never a code or a token; the number masked. */
+const mask = (phone) => (phone ? `…${String(phone).slice(-4)}` : '?')
+function note(userId, what, extra = '') {
+  console.log(`[wa] ${new Date().toISOString()} user=${String(userId).slice(0, 8)} ${what}${extra ? ` ${extra}` : ''}`)
+}
+
 function coded(code, detail) {
   return Object.assign(new Error(detail || code), { waCode: code, status: 400 })
 }
@@ -175,10 +181,12 @@ async function markConnected(userId, number, phone) {
     [userId, phone || null, Boolean(firstTime)]
   )
   pairings.delete(userId)
+  note(userId, 'linked', `phone=${mask(phone || number.phone)}${firstTime ? ' first' : ''}`)
   if (!number.paused) await resume(userId)
 }
 
 async function markDisconnected(userId, number, why) {
+  note(userId, 'disconnected', `reason=${why}`)
   await pool.query(
     `update wa_numbers set status='disconnected', disconnected_at=coalesce(disconnected_at, now()),
        down_reason=$2, pending_since=null, updated_at=now() where user_id=$1`,
@@ -214,6 +222,7 @@ export async function check(userId, known) {
   }
   if (number.status === 'pending') {
     if (number.pending_since && Date.now() - Date.parse(number.pending_since) > PENDING_MAX_MS) {
+      note(userId, 'pairing expired (15 min, code never accepted)')
       pairings.delete(userId)
       await b.disconnect(number.bridge_token).catch(() => {})
       if (number.linked_at) await markDisconnected(userId, number, 'pairing_expired')
@@ -331,6 +340,7 @@ async function issue(userId, token, { phone, round = 0, freshMs = PAIR_FRESH_MS 
   const code = sess.reused && p?.code && p.phone === phone ? p.code : await askCode(token, phone)
   const next = { phone, code, sessionAt: sess.sessionAt, round, expired: false }
   pairings.set(userId, next)
+  note(userId, 'code issued', `phone=${mask(phone)} round=${round} socket=${sess.reused ? 'reused' : 'new'}`)
   return next
 }
 
@@ -365,7 +375,7 @@ async function livePairing(userId, number) {
           renewing.set(userId,
             issue(userId, number.bridge_token, { phone: p.phone, round: p.round + 1, freshMs: 0 })
               .catch(e => {
-                console.error('[wa] renew', userId, e.waCode || e.message)
+                note(userId, 'renew failed', e.waCode || e.message)
                 const cur = pairings.get(userId)
                 if (cur) cur.expired = true
               })
@@ -384,6 +394,7 @@ async function livePairing(userId, number) {
 export async function link(userId, { phone }) {
   const b = getBridge()
   if (!b) throw Object.assign(new Error('واتساب غير مفعّل على الخادم'), { status: 503, waCode: 'not_configured' })
+  note(userId, 'link start', `phone=${mask(phone)}`)
   let number = await ensureUser(userId)
   let s
   try {
@@ -409,6 +420,7 @@ export async function link(userId, { phone }) {
   try {
     p = await issue(userId, number.bridge_token, { phone })
   } catch (e) {
+    note(userId, 'link failed', e.waCode || e.message)
     pairings.delete(userId)
     if (number.linked_at) await patchNumber(userId, { status: 'disconnected', disconnected_at: number.disconnected_at || new Date(), pending_since: null })
     else await patchNumber(userId, { status: 'unlinked', pending_since: null })
@@ -451,6 +463,7 @@ export async function newCode(userId) {
 export async function cancelLink(userId) {
   const number = await getNumber(userId)
   if (number?.status !== 'pending') return publicNumber(userId)
+  note(userId, 'pairing cancelled by the sheikh')
   pairings.delete(userId)
   await getBridge()?.disconnect(number.bridge_token).catch(() => {})
   if (number.linked_at) await markDisconnected(userId, number, 'pairing_cancelled')

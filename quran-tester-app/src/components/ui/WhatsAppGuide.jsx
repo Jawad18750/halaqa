@@ -50,11 +50,23 @@ function TapRow({ children }) {
   )
 }
 
-function Phone({ children, dark = false }) {
+/*
+ * A phone at real proportions: 9 : 19.5, the shape of current iPhones and most
+ * Androids. iPhone: Dynamic Island and home bar; Android: a camera hole.
+ */
+function Phone({ children, dark = false, platform = 'android' }) {
+  const ios = platform === 'ios'
   return (
-    <div className={`mock-phone ${dark ? 'mock-phone--dark' : ''}`} aria-hidden="true">
-      <div className="mock-phone__status"><span>9:41</span><span><i className="fa-solid fa-signal" /> <i className="fa-solid fa-battery-three-quarters" /></span></div>
-      <div className="mock-phone__screen">{children}</div>
+    <div className={`mock-device ${ios ? 'mock-device--ios' : 'mock-device--android'}`} aria-hidden="true">
+      <div className={`mock-device__screen ${dark ? 'mock-device__screen--dark' : ''}`}>
+        <div className="mock-status">
+          <span>9:41</span>
+          <span className={ios ? 'mock-island' : 'mock-hole'} />
+          <span><i className="fa-solid fa-signal" /> <i className="fa-solid fa-battery-three-quarters" /></span>
+        </div>
+        <div className="mock-device__body">{children}</div>
+        {ios && <span className="mock-homebar" />}
+      </div>
     </div>
   )
 }
@@ -63,6 +75,11 @@ const CHATS = [
   { n: 'أبو محمد', m: 'جزاك الله خيرًا يا شيخ' },
   { n: 'مجموعة الحلقة', m: 'موعدنا بعد المغرب' },
   { n: 'أحمد', m: 'تمام، إن شاء الله' },
+  { n: 'أبو عبد الله', m: 'السلام عليكم ورحمة الله' },
+  { n: 'إدارة المسجد', m: 'صلاة الجمعة في موعدها' },
+  { n: 'خالد', m: 'بارك الله فيك' },
+  { n: 'العائلة', m: 'صورة' },
+  { n: 'يوسف', m: 'وصلت، الحمد لله' },
 ]
 
 function ChatList() {
@@ -127,10 +144,10 @@ function Scanner() {
   )
 }
 
-export function CodeScreen({ code }) {
+export function CodeScreen({ code, platform }) {
   const chars = String(code || '').padEnd(8, ' ').slice(0, 8).split('')
   return (
-    <Phone>
+    <Phone platform={platform}>
       <div className="mock-bar"><i className="fa-solid fa-arrow-right" /> ربط برقم الهاتف</div>
       <div className="mock-code">
         <p>أدخل الرمز المعروض على الجهاز الآخر</p>
@@ -139,6 +156,12 @@ export function CodeScreen({ code }) {
           <em>-</em>
           {chars.slice(4).map((c, i) => <span key={`b${i}`}>{c.trim()}</span>)}
         </div>
+      </div>
+      <div className="mock-keyboard" dir="ltr">
+        {['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map(row => (
+          <div key={row}>{row.split('').map(k => <span key={k}>{k}</span>)}</div>
+        ))}
+        <div><span className="mock-keyboard__wide">123</span><span className="mock-keyboard__space" /><span className="mock-keyboard__wide">↵</span></div>
       </div>
     </Phone>
   )
@@ -149,13 +172,13 @@ export function GuidePicture({ step, platform }) {
   const ios = platform === 'ios'
   if (step === 1) {
     return ios ? (
-      <Phone>
+      <Phone platform={platform}>
         <div className="mock-bar mock-bar--big">الدردشات</div>
         <ChatList />
         <IosTabs settingsTap />
       </Phone>
     ) : (
-      <Phone>
+      <Phone platform={platform}>
         <AndroidTop menuTap />
         <ChatList />
       </Phone>
@@ -163,7 +186,7 @@ export function GuidePicture({ step, platform }) {
   }
   if (step === 2) {
     return ios ? (
-      <Phone>
+      <Phone platform={platform}>
         <div className="mock-bar mock-bar--big">الإعدادات</div>
         <ul className="mock-list">
           <li><i className="fa-solid fa-star" /> الرسائل المميزة بنجمة</li>
@@ -171,11 +194,14 @@ export function GuidePicture({ step, platform }) {
           <li><i className="fa-solid fa-key" /> الحساب</li>
           <li><i className="fa-solid fa-lock" /> الخصوصية</li>
           <li><i className="fa-solid fa-comment" /> الدردشات</li>
+          <li><i className="fa-solid fa-bell" /> الإشعارات</li>
+          <li><i className="fa-solid fa-database" /> التخزين والبيانات</li>
+          <li><i className="fa-solid fa-circle-question" /> المساعدة</li>
         </ul>
         <IosTabs />
       </Phone>
     ) : (
-      <Phone>
+      <Phone platform={platform}>
         <AndroidTop />
         <ChatList />
         <ul className="mock-menu">
@@ -189,6 +215,6 @@ export function GuidePicture({ step, platform }) {
       </Phone>
     )
   }
-  if (step === 3) return <Phone><LinkedDevices /></Phone>
-  return <Phone dark><Scanner /></Phone>
+  if (step === 3) return <Phone platform={platform}><LinkedDevices /></Phone>
+  return <Phone dark platform={platform}><Scanner /></Phone>
 }
