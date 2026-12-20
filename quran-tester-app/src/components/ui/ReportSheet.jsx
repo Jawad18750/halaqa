@@ -42,6 +42,45 @@ function counted(n, one, two, few, many) {
   return n <= 10 ? `${n} ${few}` : `${n} ${many}`
 }
 
+const addDaysIso = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+/* The halaqa week starts on Saturday. */
+const saturdayOf = (iso) => addDaysIso(iso, -((new Date(`${iso}T12:00:00Z`).getUTCDay() + 1) % 7))
+
+/**
+ * Every halaqa week of the period (from the later of its start and the day the
+ * student joined), grouped by month, each with its result or 'none' (no exam:
+ * a holiday or an absence); and the passing streaks over the weeks he was
+ * tested. Pure.
+ */
+export function weekCalendar(detail = [], { from, to, joined }) {
+  const result = new Map(detail.map(w => [w.week, w.result]))
+  const begin = saturdayOf([from, joined].filter(Boolean).sort().pop())
+  const weeks = []
+  for (let w = begin; w <= to; w = addDaysIso(w, 7)) weeks.push(w)
+  for (const w of detail.map(d => d.week)) if (!weeks.includes(w)) weeks.push(w)
+  weeks.sort()
+  const months = []
+  for (const w of weeks) {
+    /* A week that began before the period (e.g. Sat 27 Dec for a year from 1 Jan) belongs to its first month. */
+    const key = (w < from ? from : w).slice(0, 7)
+    if (!months.length || months[months.length - 1].key !== key) months.push({ key, weeks: [] })
+    months[months.length - 1].weeks.push({ week: w, result: result.get(w) || 'none' })
+  }
+  let longest = 0
+  let run = 0
+  for (const w of weeks) {
+    const r = result.get(w)
+    if (!r) continue
+    run = r === 'failed' ? 0 : run + 1
+    longest = Math.max(longest, run)
+  }
+  return { months, longest, current: run }
+}
+
 function Ring({ value, label }) {
   const r = 30
   const c = 2 * Math.PI * r
@@ -69,27 +108,21 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
   const modes = Object.entries(ex.modes || {}).sort((a, b) => b[1] - a[1])
   const months = att.byMonth || []
   const initials = card.student.name.split(/\s+/).slice(0, 2).map(w => w[0]).join(' ')
+  const cal = weekCalendar(ex.detail || [], { from: period.from, to: period.to, joined: card.student.joined })
 
   return (
     <article className="rs">
       <div className="rs__frame">
         <header className="rs__head">
           <p className="rs__basmala">بسم الله الرحمن الرحيم</p>
-          <div className="rs__headrow">
-            <div className="rs__org">
-              <b>{masjidName || 'حلقة تحفيظ القرآن الكريم'}</b>
-              <span>{masjidName ? 'حلقة تحفيظ القرآن الكريم' : ''}</span>
-            </div>
-            <div className="rs__title">
-              <h1>صحيفة تقييم الطالب</h1>
-              <p>تقرير متابعة الحفظ والامتحانات والحضور</p>
-            </div>
-            <dl className="rs__meta">
-              <dt>تاريخ الإصدار</dt><dd>{longDate(issuedOn || today)}</dd>
-              <dt>رقم الطالب</dt><dd>{card.student.number}</dd>
-            </dl>
-          </div>
-          <p className="rs__period"><span>الفترة الزمنية</span>{period.label}</p>
+          <h1 className="rs__title">صحيفة تقييم الطالب</h1>
+          <p className="rs__subtitle">تقرير متابعة الحفظ والامتحانات والحضور</p>
+          <div className="rs__ornament" aria-hidden="true"><span /><i /><span /></div>
+          <dl className="rs__info">
+            <div><dt>الحلقة</dt><dd>{masjidName || 'حلقة تحفيظ القرآن الكريم'}</dd></div>
+            <div><dt>الفترة الزمنية</dt><dd>{period.label}</dd></div>
+            <div><dt>تاريخ الإصدار</dt><dd>{longDate(issuedOn || today)}</dd></div>
+          </dl>
         </header>
 
         <section className="rs__student">
@@ -99,6 +132,7 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
           <div className="rs__who">
             <h2>{card.student.name}</h2>
             <ul>
+              <li><span>رقم الطالب</span>{card.student.number}</li>
               {age !== null && <li><span>العمر</span>{ageLabel(age)}</li>}
               {card.qalam && <li><span>القلم</span>{card.qalam}</li>}
               {card.naqza && <li><span>النقزة الحالية</span>{card.naqza} من 20</li>}
@@ -160,13 +194,6 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
               <div className="mid"><b>{ex.second}</b><span>ناجح دور ثانٍ{ex.weeks ? ` · ${pct(ex.second, ex.weeks)}%` : ''}</span></div>
               <div className="bad"><b>{ex.failed}</b><span>راسب{ex.weeks ? ` · ${pct(ex.failed, ex.weeks)}%` : ''}</span></div>
             </div>
-            {ex.weeks > 0 && (
-              <div className="rs__stack" aria-hidden="true">
-                <span className="ok" style={{ flex: ex.first }} />
-                <span className="mid" style={{ flex: ex.second }} />
-                <span className="bad" style={{ flex: ex.failed }} />
-              </div>
-            )}
             <p className="rs__sub">
               نسبة النجاح {passRate}%
               {ex.avgScore !== null && ex.avgScore !== undefined ? ` · متوسط الدرجات ${ex.avgScore} من 100` : ''}
@@ -175,26 +202,37 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
             </p>
           </section>
 
-          {ex.detail?.length > 0 && (
+          {cal.months.length > 0 && (
             <section className="rs__box rs__weeks">
-              <h3>سجل الأسابيع</h3>
-              <ol>
-                {ex.detail.map(w => (
-                  <li key={w.week} className={w.result} title={RESULT[w.result].label}>
-                    <b>{RESULT[w.result].mark}</b>
-                    <span>{dm(w.week)}</span>
-                  </li>
+              <div className="rs__weeks-head">
+                <h3>سجل الأسابيع</h3>
+                {ex.weeks > 0 && (
+                  <p className="rs__streaks">
+                    <span>أطول سلسلة نجاح متتالية <b>{counted(cal.longest, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا')}</b></span>
+                    <span>السلسلة الحالية <b>{counted(cal.current, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا')}</b></span>
+                  </p>
+                )}
+              </div>
+              <div className="rs__cal" style={{ gridTemplateColumns: `repeat(${cal.months.length}, 1fr)` }}>
+                {cal.months.map(m => (
+                  <div key={m.key} className="rs__cal-col">
+                    <span className="rs__cal-m">{MONTHS[Number(m.key.slice(5, 7)) - 1]}</span>
+                    {m.weeks.map(w => (
+                      <i key={w.week} className={`rs__cal-w ${w.result}`} title={`${dm(w.week)} · ${w.result === 'none' ? 'لا امتحان' : RESULT[w.result].label}`}>
+                        {w.result === 'none' ? '' : RESULT[w.result].mark}
+                      </i>
+                    ))}
+                  </div>
                 ))}
-              </ol>
+              </div>
               <p className="rs__legend">
-                <span className="first">✓ ناجح دور أول</span>
-                <span className="second">② ناجح دور ثانٍ</span>
-                <span className="failed">✗ راسب</span>
-                <span>التاريخ: بداية أسبوع الحلقة</span>
+                <span><i className="rs__cal-w first">✓</i> ناجح دور أول</span>
+                <span><i className="rs__cal-w second">②</i> ناجح دور ثانٍ</span>
+                <span><i className="rs__cal-w failed">✗</i> راسب</span>
+                <span><i className="rs__cal-w none" /> لا امتحان (عطلة أو غياب)</span>
               </p>
             </section>
           )}
-
         </div>
 
         <div className="rs__close">
@@ -218,10 +256,6 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
             <b>{sheikhName || ''}</b>
             <div className="rs__sign-ink">{signature ? <img src={signature} alt="" /> : null}</div>
             <span className="rs__sign-line">التوقيع</span>
-          </div>
-          <div>
-            <span className="rs__sign-label">ختم الحلقة</span>
-            <div className="rs__stamp" />
           </div>
           <div>
             <span className="rs__sign-label">ولي الأمر</span>
