@@ -4,7 +4,7 @@
  *  - periods: this/last week, this/last month, last 6 months, this year,
  *    since the term start (users.term_start), or a custom range;
  *  - athman memorised and the current level come from the student's position
- *    (counted from An-Nas back, as Libyan halaqat memorise) and the sheikh may
+ *    (counted from Al-Fatiha forward, as this halaqa memorises) and the sheikh may
  *    edit both before sending;
  *  - exam rounds per week, by the order of that week's tests: the first test
  *    passed = دور أول; failed first, passed later that week = دور ثان; no pass
@@ -141,16 +141,20 @@ export function examDetails(sessions = []) {
   return { avgScore, modes }
 }
 
-/** Athman memorised, from the current position, counted from the end of the Mushaf (inclusive). */
+/**
+ * Athman memorised, from the current position. This halaqa memorises from the
+ * start of the Mushaf forward (owner, 2026-12-20: «ثمن 65» = 65 athman), so the
+ * count is the ثمن number itself.
+ */
 export function athmanFromPosition(student, thumuns) {
   const total = thumuns?.length || 480
   const id = Number(student?.memorization_thumun_id)
-  if (id >= 1 && id <= total) return total - id + 1
+  if (id >= 1 && id <= total) return id
   const surah = String(student?.memorization_surah || '').trim()
   if (surah) {
     const ids = (thumuns || []).filter(t => t.surah === surah).map(t => Number(t.id))
-    /* A surah in progress: count from its last ثمن, so nothing unfinished is claimed. */
-    if (ids.length) return total - Math.max(...ids) + 1
+    /* A surah in progress: count what comes before it, so nothing unfinished is claimed. */
+    if (ids.length) return Math.max(0, Math.min(...ids) - 1)
   }
   return null
 }

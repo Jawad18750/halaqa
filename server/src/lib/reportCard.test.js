@@ -46,12 +46,12 @@ test('rounds: per week, by order of tests', () => {
   assert.deepEqual(examRounds([]), { weeks: 0, first: 0, second: 0, failed: 0, tests: 0, detail: [] })
 })
 
-test('athman from the position, counted from the end of the Mushaf', () => {
-  const thumuns = Array.from({ length: 480 }, (_, i) => ({ id: i + 1, surah: i + 1 >= 470 ? 'جزء' : 'أخرى', name: `ث${i + 1}` }))
+test('athman from the position, counted from Al-Fatiha forward (this halaqa)', () => {
+  const thumuns = Array.from({ length: 480 }, (_, i) => ({ id: i + 1, surah: 'أخرى', name: `ث${i + 1}` }))
   thumuns[477].surah = 'الملك'; thumuns[478].surah = 'الملك'
-  assert.equal(athmanFromPosition({ memorization_thumun_id: 480 }, thumuns), 1)
-  assert.equal(athmanFromPosition({ memorization_thumun_id: 241 }, thumuns), 240)
-  assert.equal(athmanFromPosition({ memorization_surah: 'الملك' }, thumuns), 2)
+  assert.equal(athmanFromPosition({ memorization_thumun_id: 65 }, thumuns), 65)
+  assert.equal(athmanFromPosition({ memorization_thumun_id: 480 }, thumuns), 480)
+  assert.equal(athmanFromPosition({ memorization_surah: 'الملك' }, thumuns), 477)
   assert.equal(athmanFromPosition({}, thumuns), null)
   assert.equal(levelFromPosition({ memorization_surah: 'الملك' }, thumuns), 'سورة الملك')
 })
