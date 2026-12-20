@@ -9,6 +9,7 @@ import './ReportSheet.css'
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 const GRADES = ['ممتاز', 'جيد جدًا', 'جيد', 'مقبول', 'يحتاج متابعة']
 const MODE_LABELS = { naqza: 'نقزة', juz: 'جزء', five_hizb: 'خمسة أحزاب', quarter: 'ربع القرآن', half: 'نصف القرآن', full: 'القرآن كاملًا' }
+const WEEK_NAMES = ['الأسبوع الأول', 'الأسبوع الثاني', 'الأسبوع الثالث', 'الأسبوع الرابع', 'الأسبوع الخامس']
 const RESULT = {
   first: { mark: '✓', label: 'ناجح دور أول' },
   second: { mark: '②', label: 'ناجح دور ثانٍ' },
@@ -205,65 +206,80 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
           {cal.months.length > 0 && (
             <section className="rs__box rs__weeks">
               <div className="rs__weeks-head">
-                <h3>سجل الأسابيع</h3>
-                {ex.weeks > 0 && (
-                  <p className="rs__streaks">
-                    <span>أطول سلسلة نجاح متتالية <b>{counted(cal.longest, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا')}</b></span>
-                    <span>السلسلة الحالية <b>{counted(cal.current, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا')}</b></span>
+                <h3>نتائج الامتحان الأسبوعي، أسبوعًا بأسبوع</h3>
+                {ex.weeks > 0 && cal.longest > 1 && (
+                  <p className="rs__streak">
+                    أطول مدة نجاح متواصل: <b>{counted(cal.longest, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا')}</b> دون رسوب
                   </p>
                 )}
               </div>
-              <div className="rs__cal" style={{ gridTemplateColumns: `repeat(${cal.months.length}, 1fr)` }}>
-                {cal.months.map(m => (
-                  <div key={m.key} className="rs__cal-col">
-                    <span className="rs__cal-m">{MONTHS[Number(m.key.slice(5, 7)) - 1]}</span>
-                    {m.weeks.map(w => (
-                      <i key={w.week} className={`rs__cal-w ${w.result}`} title={`${dm(w.week)} · ${w.result === 'none' ? 'لا امتحان' : RESULT[w.result].label}`}>
-                        {w.result === 'none' ? '' : RESULT[w.result].mark}
-                      </i>
-                    ))}
-                  </div>
-                ))}
-              </div>
+              <p className="rs__explain">كل عمود شهر، وكل خانة أسبوع من أسابيع الحلقة فيه (للشهر 4 أو 5 أسابيع)، وفي الخانة نتيجة امتحان ذلك الأسبوع.</p>
+              <table className="rs__wk">
+                <thead>
+                  <tr>
+                    <th className="rs__wk-label" />
+                    {cal.months.map(m => <th key={m.key}>{MONTHS[Number(m.key.slice(5, 7)) - 1]}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[0, 1, 2, 3, 4].filter(i => cal.months.some(m => m.weeks.length > i)).map(i => (
+                    <tr key={i}>
+                      <th className="rs__wk-label">{WEEK_NAMES[i]}</th>
+                      {cal.months.map(m => {
+                        const w = m.weeks[i]
+                        if (!w) return <td key={m.key} />
+                        return (
+                          <td key={m.key}>
+                            <span className={`rs__wk-cell ${w.result}`}>{w.result === 'none' ? '—' : RESULT[w.result].mark}</span>
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th className="rs__wk-label">نجح في</th>
+                    {cal.months.map(m => {
+                      const tested = m.weeks.filter(w => w.result !== 'none').length
+                      const passed = m.weeks.filter(w => w.result === 'first' || w.result === 'second').length
+                      return <td key={m.key}>{tested ? `${passed} من ${tested}` : '—'}</td>
+                    })}
+                  </tr>
+                </tfoot>
+              </table>
               <p className="rs__legend">
-                <span><i className="rs__cal-w first">✓</i> ناجح دور أول</span>
-                <span><i className="rs__cal-w second">②</i> ناجح دور ثانٍ</span>
-                <span><i className="rs__cal-w failed">✗</i> راسب</span>
-                <span><i className="rs__cal-w none" /> لا امتحان (عطلة أو غياب)</span>
+                <span><i className="rs__wk-cell first">✓</i> ناجح من الدور الأول</span>
+                <span><i className="rs__wk-cell second">②</i> ناجح في الدور الثاني</span>
+                <span><i className="rs__wk-cell failed">✗</i> راسب</span>
+                <span><i className="rs__wk-cell none">—</i> لم يُمتحن (عطلة أو غياب)</span>
               </p>
             </section>
           )}
         </div>
 
         <div className="rs__close">
-          <section className="rs__notes">
-            <h3>ملاحظات الشيخ</h3>
-            {note ? <p>{note}</p> : <div className="rs__ruled"><span /><span /></div>}
-          </section>
-          <section className="rs__grade">
-            <h3>التقدير العام</h3>
-            <ul>
-              {GRADES.map(g => (
-                <li key={g} className={g === grade ? 'on' : ''}><i>{g === grade ? '☑' : '☐'}</i>{g}</li>
-              ))}
-            </ul>
-          </section>
-        </div>
-
-        <footer className="rs__sign">
-          <div>
+          <div className="rs__close-main">
+            <section className="rs__notes">
+              <h3>ملاحظات الشيخ</h3>
+              {note ? <p>{note}</p> : <div className="rs__ruled"><span /><span /></div>}
+            </section>
+            <section className="rs__grade">
+              <h3>التقدير العام</h3>
+              <ul>
+                {GRADES.map(g => (
+                  <li key={g} className={g === grade ? 'on' : ''}><i>{g === grade ? '☑' : '☐'}</i>{g}</li>
+                ))}
+              </ul>
+            </section>
+          </div>
+          <footer className="rs__sign">
             <span className="rs__sign-label">الشيخ</span>
             <b>{sheikhName || ''}</b>
             <div className="rs__sign-ink">{signature ? <img src={signature} alt="" /> : null}</div>
             <span className="rs__sign-line">التوقيع</span>
-          </div>
-          <div>
-            <span className="rs__sign-label">ولي الأمر</span>
-            <b>&nbsp;</b>
-            <div className="rs__sign-ink" />
-            <span className="rs__sign-line">الاطلاع والتوقيع</span>
-          </div>
-        </footer>
+          </footer>
+        </div>
         <p className="rs__foot">صدرت هذه الصحيفة من تطبيق «حلقة» لمتابعة تحفيظ القرآن الكريم</p>
       </div>
     </article>
