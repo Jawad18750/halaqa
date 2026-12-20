@@ -333,4 +333,13 @@ export const reports = {
   async send({ preset, from, to, items }) {
     return await request('/reports/send', { method: 'POST', body: JSON.stringify({ preset, from, to, items }) }, 60000)
   },
+  async signature() {
+    return await request('/reports/signature')
+  },
+  async saveSignature(signature) {
+    return await request('/reports/signature', { method: 'POST', body: JSON.stringify({ signature }) })
+  },
+  async removeSignature() {
+    return await request('/reports/signature', { method: 'DELETE' })
+  },
 }

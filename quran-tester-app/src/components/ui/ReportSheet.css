@@ -1,0 +1,160 @@
+/* صحيفة تقييم الطالب on A4 (ReportSheet.jsx). Print colours are fixed, not the app theme. */
+.rs {
+  --rs-ink: #1a2332;
+  --rs-muted: #5b6676;
+  --rs-teal: #0e5c63;
+  --rs-teal-soft: #e8f1f1;
+  --rs-gold: #b08d57;
+  --rs-ok: #16794a;
+  --rs-mid: #b7791f;
+  --rs-bad: #b42318;
+  --rs-line: #d5dbe1;
+  width: 186mm;
+  height: 272mm;
+  margin: 0 auto;
+  overflow: hidden;
+  box-sizing: border-box;
+  direction: rtl;
+  color: var(--rs-ink);
+  background: #fff;
+  font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  font-size: 10pt;
+  line-height: 1.5;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.rs *, .rs *::before, .rs *::after { box-sizing: border-box; }
+.rs h1, .rs h2, .rs h3, .rs p, .rs ul, .rs ol, .rs dl, .rs dd { margin: 0; padding: 0; }
+.rs ul, .rs ol { list-style: none; }
+
+.rs__frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2.4mm;
+  padding: 4.5mm 7mm 3.5mm;
+  border: 0.7mm solid var(--rs-teal);
+  outline: 0.25mm solid var(--rs-gold);
+  outline-offset: -2mm;
+  border-radius: 2mm;
+}
+
+/* Head */
+.rs__basmala { text-align: center; font-family: 'Amiri', 'Traditional Arabic', serif; font-size: 13pt; line-height: 1.3; color: var(--rs-teal); }
+.rs__headrow { display: grid; grid-template-columns: 1fr 1.5fr 1fr; align-items: center; gap: 4mm; padding-bottom: 2mm; border-bottom: 0.5mm solid var(--rs-teal); }
+.rs__org { display: grid; gap: 0.5mm; }
+.rs__org b { font-size: 11pt; }
+.rs__org span { font-size: 8.5pt; color: var(--rs-muted); }
+.rs__title { text-align: center; }
+.rs__title h1 { font-family: 'Amiri', 'Traditional Arabic', serif; font-size: 20pt; line-height: 1.15; color: var(--rs-teal); }
+.rs__title p { font-size: 8.5pt; color: var(--rs-muted); }
+.rs__meta { display: grid; grid-template-columns: auto auto; gap: 0.5mm 3mm; justify-content: end; font-size: 8.5pt; }
+.rs__meta dt { color: var(--rs-muted); }
+.rs__meta dd { font-weight: 700; }
+.rs__period { display: flex; justify-content: center; align-items: center; gap: 3mm; font-size: 11pt; font-weight: 700; }
+.rs__period span { font-size: 8.5pt; font-weight: 600; color: #fff; background: var(--rs-teal); padding: 0.6mm 3mm; border-radius: 10mm; }
+
+/* Student */
+.rs__student { display: flex; gap: 5mm; align-items: center; padding: 2.5mm 4mm; border-radius: 2mm; background: var(--rs-teal-soft); }
+.rs__photo { flex-shrink: 0; width: 20mm; height: 24mm; border-radius: 1.5mm; overflow: hidden; border: 0.6mm solid #fff; outline: 0.3mm solid var(--rs-gold); background: #cfdede; display: grid; place-items: center; }
+.rs__photo img { width: 100%; height: 100%; object-fit: cover; }
+.rs__photo span { font-size: 18pt; font-weight: 700; color: var(--rs-teal); }
+.rs__who { display: grid; gap: 2mm; min-width: 0; }
+.rs__who h2 { font-size: 17pt; line-height: 1.3; }
+.rs__who ul { display: flex; flex-wrap: wrap; gap: 1.5mm 2mm; }
+.rs__who li { display: inline-flex; gap: 1.5mm; align-items: baseline; padding: 0.8mm 2.5mm; border-radius: 1.2mm; background: #fff; font-weight: 700; font-size: 9.5pt; }
+.rs__who li span { font-weight: 400; color: var(--rs-muted); font-size: 8.5pt; }
+
+/* Boxes */
+.rs__grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 3mm; }
+.rs__box { border: 0.3mm solid var(--rs-line); border-radius: 2mm; padding: 2.5mm 3.5mm; display: grid; gap: 1.6mm; align-content: start; }
+.rs__box h3, .rs__grade h3, .rs__notes h3 { font-size: 10.5pt; color: var(--rs-teal); display: flex; align-items: center; gap: 2mm; }
+.rs__box h3::before, .rs__grade h3::before, .rs__notes h3::before { content: ''; width: 1.2mm; height: 4mm; border-radius: 1mm; background: var(--rs-gold); }
+.rs__exam, .rs__weeks { grid-column: 1 / -1; }
+
+.rs__big { display: flex; align-items: baseline; gap: 2.5mm; }
+.rs__big b { font-size: 24pt; line-height: 1; color: var(--rs-teal); }
+.rs__big span { color: var(--rs-muted); }
+.rs__bar { display: flex; justify-content: flex-start; height: 3mm; border-radius: 2mm; background: #e7ecef; overflow: hidden; }
+.rs__bar span { flex: none; height: 100%; background: linear-gradient(to left, var(--rs-teal), #3a8f86); border-radius: 2mm; }
+.rs__sub { font-size: 8.5pt; color: var(--rs-muted); }
+.rs__exam .rs__sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs__line { display: grid; gap: 0.5mm; padding-top: 1.5mm; border-top: 0.3mm dashed var(--rs-line); }
+.rs__line span { font-size: 8.5pt; color: var(--rs-muted); }
+.rs__line b { font-size: 10.5pt; }
+
+.rs__att-row { display: flex; align-items: center; gap: 4mm; }
+.rs__ring { width: 19mm; height: 19mm; flex-shrink: 0; }
+.rs__ring-track { fill: none; stroke: #e7ecef; stroke-width: 9; }
+.rs__ring-fill { fill: none; stroke: var(--rs-ok); stroke-width: 9; stroke-linecap: round; }
+.rs__ring text { font: 700 15px 'IBM Plex Sans Arabic', sans-serif; fill: var(--rs-ink); }
+.rs__att dl { display: grid; grid-template-columns: auto auto; gap: 1mm 4mm; align-items: baseline; }
+.rs__att dt { color: var(--rs-muted); font-size: 9pt; }
+.rs__att dd { font-size: 13pt; font-weight: 700; }
+.rs .ok b, .rs dd.ok { color: var(--rs-ok); }
+.rs .mid b { color: var(--rs-mid); }
+.rs .bad b, .rs dd.bad { color: var(--rs-bad); }
+
+.rs__tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2mm; }
+.rs__tiles div { display: grid; justify-items: center; text-align: center; gap: 0.3mm; padding: 1.4mm 1mm; border-radius: 1.5mm; background: #f6f8f9; }
+.rs__tiles b { font-size: 16pt; line-height: 1.1; }
+.rs__tiles span { font-size: 8pt; color: var(--rs-muted); }
+.rs__stack { display: flex; height: 2.5mm; border-radius: 2mm; overflow: hidden; background: #e7ecef; }
+.rs__stack .ok { background: var(--rs-ok); }
+.rs__stack .mid { background: var(--rs-mid); }
+.rs__stack .bad { background: var(--rs-bad); }
+
+.rs__weeks ol { display: grid; grid-template-columns: repeat(18, 1fr); gap: 0.9mm; }
+.rs__weeks li { display: grid; justify-items: center; padding: 0.3mm 0 0.2mm; border-radius: 1mm; border: 0.25mm solid var(--rs-line); }
+.rs__weeks li b { font-size: 8.5pt; line-height: 1.15; }
+.rs__weeks li span { font-size: 6pt; line-height: 1.15; color: var(--rs-muted); direction: ltr; }
+.rs__weeks li.first { background: #eaf5ee; border-color: #bfe0cb; }
+.rs__weeks li.first b { color: var(--rs-ok); }
+.rs__weeks li.second { background: #fbf3e4; border-color: #ecd4a6; }
+.rs__weeks li.second b { color: var(--rs-mid); }
+.rs__weeks li.failed { background: #fbeceb; border-color: #f0c3bf; }
+.rs__weeks li.failed b { color: var(--rs-bad); }
+.rs__legend { display: flex; flex-wrap: wrap; gap: 1mm 4mm; font-size: 7.5pt; color: var(--rs-muted); }
+.rs__legend .first { color: var(--rs-ok); }
+.rs__legend .second { color: var(--rs-mid); }
+.rs__legend .failed { color: var(--rs-bad); }
+
+.rs__months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1mm 1.5mm; align-items: end; padding-top: 1.5mm; border-top: 0.3mm dashed var(--rs-line); }
+.rs__months li { display: grid; justify-items: center; gap: 0.5mm; }
+.rs__mbar { position: relative; width: 4.5mm; height: 7mm; border-radius: 1mm; background: #e7ecef; overflow: hidden; }
+.rs__mbar i { position: absolute; bottom: 0; left: 0; right: 0; background: var(--rs-teal); }
+.rs__months li b { font-size: 7pt; line-height: 1.1; }
+.rs__months li span { font-size: 6.5pt; line-height: 1.1; color: var(--rs-muted); }
+
+/* Grade, notes, signatures */
+.rs__close { display: grid; grid-template-columns: 1.3fr 1fr; gap: 3mm; align-items: start; }
+.rs__grade { display: grid; gap: 1.5mm; }
+.rs__grade ul { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 1.2mm; }
+.rs__grade li { display: inline-flex; gap: 1.2mm; align-items: center; padding: 0.5mm 2.5mm; border-radius: 1.2mm; border: 0.3mm solid var(--rs-line); font-size: 9.5pt; }
+.rs__grade li i { font-style: normal; font-size: 11pt; color: var(--rs-muted); }
+.rs__grade li.on { border-color: var(--rs-teal); background: var(--rs-teal-soft); font-weight: 700; }
+.rs__grade li.on i { color: var(--rs-teal); }
+.rs__notes { display: grid; gap: 1.5mm; }
+.rs__notes p { padding: 2mm 3mm; border-radius: 1.5mm; background: #fbf8f2; border-inline-start: 1mm solid var(--rs-gold); font-size: 10.5pt; }
+.rs__ruled { display: grid; gap: 5mm; padding: 2mm 1mm 0; }
+.rs__ruled span { border-bottom: 0.25mm dotted #8a94a3; }
+
+.rs__sign { margin-top: auto; display: grid; grid-template-columns: 1.2fr 0.8fr 1.2fr; gap: 6mm; align-items: end; padding-top: 1mm; }
+.rs__sign > div { display: grid; justify-items: center; gap: 0.5mm; text-align: center; }
+.rs__sign-label { font-size: 8.5pt; color: var(--rs-muted); }
+.rs__sign b { font-size: 10pt; }
+.rs__sign-ink { height: 13mm; width: 100%; display: grid; place-items: center; }
+.rs__sign-ink img { max-height: 13mm; max-width: 48mm; }
+.rs__sign-line { width: 100%; border-top: 0.3mm solid var(--rs-ink); padding-top: 0.8mm; font-size: 8pt; color: var(--rs-muted); }
+.rs__stamp { width: 18mm; height: 18mm; border-radius: 50%; border: 0.4mm dashed #9aa5b1; }
+.rs__foot { text-align: center; font-size: 7pt; color: #8a94a3; }
+
+/* On screen: the A4 page in a scaled preview. */
+.rs-preview { overflow: auto; padding: var(--space-3, 12px) 0; }
+.rs-preview__page { width: 210mm; height: 297mm; padding: 12mm; margin: 0; background: #fff; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.18); transform-origin: top center; }
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  .rs { page-break-after: always; break-after: page; }
+  .rs:last-child { page-break-after: auto; break-after: auto; }
+}

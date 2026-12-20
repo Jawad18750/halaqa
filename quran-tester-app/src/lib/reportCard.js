@@ -9,6 +9,7 @@ export function reportCardText(card, period, { sheikhName, masjidName } = {}, ed
   const athman = edits.athman !== undefined && edits.athman !== null && edits.athman !== '' ? edits.athman : card.athman
   const level = String(edits.level ?? '').trim() || card.level || '—'
   const note = String(edits.note ?? '').trim()
+  const grade = GRADES.includes(edits.grade) ? edits.grade : ''
   const lines = [
     `📋 *صحيفة تقييم الطالب: ${card.student.name}*`,
     `🗓️ الفترة: ${period.label}`,
@@ -26,6 +27,7 @@ export function reportCardText(card, period, { sheikhName, masjidName } = {}, ed
     `• أيام الحضور: ${card.attendance.present}`,
     `• أيام الغياب: ${card.attendance.absent}`,
   ]
+  if (grade) lines.push('', `🏅 *التقدير العام: ${grade}*`)
   if (note) lines.push('', `✍️ ملاحظة الشيخ: ${note}`)
   const footer = []
   if (masjidName) footer.push(`🕌 ${masjidName}`)
@@ -33,6 +35,8 @@ export function reportCardText(card, period, { sheikhName, masjidName } = {}, ed
   if (footer.length) lines.push('', ...footer)
   return lines.join('\n')
 }
+
+export const GRADES = ['ممتاز', 'جيد جدًا', 'جيد', 'مقبول', 'يحتاج متابعة']
 
 export const PERIODS = [
   { id: 'this_week', label: 'هذا الأسبوع' },

@@ -10155,19 +10155,31 @@ select.input { appearance: none; }
 
 .rc-print { display: none; }
 @media print {
-  @page { size: A5; margin: 12mm; }
   body * { visibility: hidden !important; }
   .rc-print, .rc-print * { visibility: visible !important; }
-  .rc-print { display: block !important; position: absolute; inset: 0 0 auto 0; background: #fff; color: #000; direction: rtl; }
-  .rc-sheet { page-break-after: always; break-after: page; font-family: var(--font-family); }
-  .rc-sheet:last-child { page-break-after: auto; break-after: auto; }
+  .rc-print { display: block !important; position: absolute; inset: 0 0 auto 0; background: #fff; }
 }
-.rc-sheet__head { text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
-.rc-sheet__head p { margin: 0; font-size: 12pt; }
-.rc-sheet__head h1 { margin: 4px 0; font-size: 18pt; }
-.rc-sheet__head h2 { margin: 0; font-size: 15pt; font-weight: 600; }
-.rc-sheet__table { width: 100%; border-collapse: collapse; font-size: 12.5pt; }
-.rc-sheet__table th, .rc-sheet__table td { border: 1px solid #000; padding: 7px 10px; text-align: start; }
-.rc-sheet__table th { width: 55%; background: #f2f2f2; font-weight: 600; }
-.rc-sheet__note { margin: 12px 0 0; font-size: 12pt; }
-.rc-sheet__foot { display: flex; justify-content: space-between; margin-top: 28px; font-size: 12pt; }
+.rc-row__grade { display: grid; gap: 6px; }
+.rc-grades { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-grades button { min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--border); background: var(--tile-bg); color: var(--fg); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.rc-grades button.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); font-weight: var(--font-bold); }
+.rc-row__actions { grid-template-columns: 2fr 1fr 1fr; }
+.rc-modal { position: fixed; inset: 0; z-index: var(--z-modal); background: rgba(15, 23, 42, .55); display: grid; grid-template-rows: auto 1fr; }
+.rc-modal__bar { display: flex; gap: var(--space-2); justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-4); background: var(--surface); }
+.rc-modal__bar .btn { min-height: 44px; gap: 8px; }
+.rc-modal__scroll { overflow: auto; padding: var(--space-4) 0 var(--space-6); }
+.rc-modal__fit { margin: 0 auto; transform-origin: top center; }
+
+/* ─── Signature (SignatureCard.jsx) ─── */
+.sig { display: grid; gap: var(--space-3); }
+.sig__how { margin: 0; padding-inline-start: 1.3em; display: grid; gap: 4px; font-size: var(--text-base); line-height: 1.7; }
+.sig__paper { position: relative; display: grid; justify-items: center; gap: 6px; padding: var(--space-4) var(--space-3) var(--space-3); border-radius: var(--radius-md); background: #fff; border: 1px solid var(--border); }
+.sig__paper--draft { background: repeating-conic-gradient(#f3f4f6 0% 25%, #fff 0% 50%) 50% / 16px 16px; border-style: dashed; border-color: var(--accent); }
+.sig__paper img { max-width: 100%; max-height: 120px; }
+.sig__line { width: 70%; height: 0; border-top: 1px dotted #475569; }
+.sig__caption { font-size: var(--text-xs); color: #475569; }
+.sig__empty { display: grid; justify-items: center; gap: 6px; padding: var(--space-4); border-radius: var(--radius-md); border: 1px dashed var(--border); color: var(--muted); }
+.sig__empty i { font-size: 28px; }
+.sig__actions { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-2); }
+.sig__actions .btn { min-height: 48px; justify-content: center; gap: 8px; }
+.sig__remove { color: var(--danger); }

@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { reports } from '../api'
+import { createPortal } from 'react-dom'
+import { reports, getApiUrl } from '../api'
+import ReportSheet from './ui/ReportSheet.jsx'
 import PageHeader from './ui/PageHeader.jsx'
 import Toast from './ui/Toast.jsx'
 import { confirmDialog } from './ui/ConfirmDialog.jsx'
 import { useMessageSettings } from '../lib/MessageSettingsContext.jsx'
-import { PERIODS, reportCardText, attendanceRate } from '../lib/reportCard.js'
+import { PERIODS, GRADES, reportCardText, attendanceRate } from '../lib/reportCard.js'
+
+const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tripoli', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+
+function photoSrcOf(student) {
+  if (!student?.photoUrl) return null
+  const url = student.photoUrl
+  if (url.startsWith('http')) return url
+  const ver = student.updatedAt ? new Date(student.updatedAt).getTime() : 0
+  return `${getApiUrl()}${url}${url.includes('?') ? '' : `?v=${ver}`}`
+}
 
 /*
  * صحائف التقييم (WEB-29). One sheet per student for a period: athman and the
@@ -44,6 +56,12 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
   const [busy, setBusy] = useState('')
   const [toast, setToast] = useState('')
   const [printIds, setPrintIds] = useState(null)
+  const [previewId, setPreviewId] = useState(null)
+  const [signature, setSignature] = useState(null)
+
+  useEffect(() => {
+    reports.signature().then(r => setSignature(r.signature || null)).catch(() => {})
+  }, [])
 
   const load = useCallback(async () => {
     if (preset === 'custom' && (!custom.from || !custom.to)) {
@@ -75,6 +93,19 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
 
   const chosen = cards.filter(c => selected.has(c.student.id))
   const setEdit = (id, key, value) => setEdits(prev => ({ ...prev, [id]: { ...(prev[id] || {}), [key]: value } }))
+
+  function sheetProps(card) {
+    return {
+      card,
+      period: data.period,
+      edits: edits[card.student.id] || {},
+      sheikhName,
+      masjidName,
+      signature,
+      photoSrc: photoSrcOf(card.student),
+      today: todayIso(),
+    }
+  }
 
   async function send(list) {
     if (!list.length) return
@@ -255,6 +286,23 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
                         </label>
                       </div>
 
+                      <div className="rc-row__grade">
+                        <span className="field__label">التقدير العام (اختياري)</span>
+                        <div className="rc-grades" role="group" aria-label="التقدير العام">
+                          {GRADES.map(g => (
+                            <button
+                              key={g}
+                              type="button"
+                              className={e.grade === g ? 'is-on' : ''}
+                              aria-pressed={e.grade === g}
+                              onClick={() => setEdit(id, 'grade', e.grade === g ? '' : g)}
+                            >
+                              {g}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <details className="rc-preview">
                         <summary>كما ستصل لولي الأمر</summary>
                         <pre>{reportCardText(card, data.period, { sheikhName, masjidName }, e)}</pre>
@@ -263,6 +311,9 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
                       <div className="rc-row__actions">
                         <button type="button" className="btn btn--primary" onClick={() => send([card])} disabled={Boolean(busy)}>
                           <i className="fa-brands fa-whatsapp" aria-hidden="true" /> {busy === id ? 'جارٍ…' : 'إرسال لولي أمره'}
+                        </button>
+                        <button type="button" className="btn btn--ghost" onClick={() => setPreviewId(id)}>
+                          <i className="fa-solid fa-file-lines" aria-hidden="true" /> الصحيفة
                         </button>
                         <button type="button" className="btn btn--ghost" onClick={() => print([card])}>
                           <i className="fa-solid fa-print" aria-hidden="true" /> طباعة
@@ -296,12 +347,36 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
         </button>
       )}
 
-      {printIds && data && (
+      {previewId && data && (() => {
+        const card = data.cards.find(c => c.student.id === previewId)
+        if (!card) return null
+        return createPortal(
+          <div className="rc-modal" role="dialog" aria-label="معاينة الصحيفة">
+            <div className="rc-modal__bar">
+              <button type="button" className="btn btn--ghost" onClick={() => setPreviewId(null)}>
+                <i className="fa-solid fa-xmark" aria-hidden="true" /> إغلاق
+              </button>
+              <button type="button" className="btn btn--primary" onClick={() => print([card])}>
+                <i className="fa-solid fa-print" aria-hidden="true" /> طباعة
+              </button>
+            </div>
+            <div className="rc-modal__scroll">
+              <FitA4>
+                <ReportSheet {...sheetProps(card)} />
+              </FitA4>
+            </div>
+          </div>,
+          document.body
+        )
+      })()}
+
+      {printIds && data && createPortal(
         <div className="rc-print" aria-hidden="true">
           {data.cards.filter(c => printIds.has(c.student.id)).map(card => (
-            <PrintSheet key={card.student.id} card={card} period={data.period} edits={edits[card.student.id] || {}} sheikhName={sheikhName} masjidName={masjidName} />
+            <ReportSheet key={card.student.id} {...sheetProps(card)} />
           ))}
-        </div>
+        </div>,
+        document.body
       )}
 
       {toast && <Toast message={toast} onDone={() => setToast('')} />}
@@ -309,40 +384,20 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
   )
 }
 
-function PrintSheet({ card, period, edits, sheikhName, masjidName }) {
-  const athman = edits.athman !== undefined && edits.athman !== '' ? edits.athman : card.athman
-  const level = String(edits.level ?? '').trim() || card.level || '—'
-  const note = String(edits.note ?? '').trim()
-  const rows = [
-    ['الفترة الزمنية', period.label],
-    ['عدد الأثمان المحفوظة', athman ?? '—'],
-    ['مستوى الحفظ الحالي', level],
-    ['عدد الامتحانات الأسبوعية', card.exams.weeks],
-    ['ناجح دور أول', card.exams.first],
-    ['ناجح دور ثانٍ', card.exams.second],
-    ['راسب', card.exams.failed],
-    ['عدد أيام الحضور', card.attendance.present],
-    ['عدد أيام الغياب', card.attendance.absent],
-  ]
+/* The A4 page (210 mm) shrunk to the screen's width for the on-screen preview. */
+function FitA4({ children }) {
+  const [scale, setScale] = useState(1)
+  useEffect(() => {
+    const fit = () => setScale(Math.min(1, (window.innerWidth - 16) / 794))
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
   return (
-    <article className="rc-sheet">
-      <header className="rc-sheet__head">
-        {masjidName && <p>{masjidName}</p>}
-        <h1>صحيفة تقييم الطالب</h1>
-        <h2>{card.student.name}</h2>
-      </header>
-      <table className="rc-sheet__table">
-        <tbody>
-          {rows.map(([k, v]) => (
-            <tr key={k}><th>{k}</th><td>{v}</td></tr>
-          ))}
-        </tbody>
-      </table>
-      {note && <p className="rc-sheet__note"><b>ملاحظة الشيخ:</b> {note}</p>}
-      <footer className="rc-sheet__foot">
-        <span>{sheikhName ? `الشيخ ${sheikhName}` : 'الشيخ'}</span>
-        <span>التوقيع: ..............................</span>
-      </footer>
-    </article>
+    <div style={{ position: 'relative', width: 794 * scale, height: 1123 * scale, margin: '0 auto' }}>
+      <div style={{ position: 'absolute', top: 0, left: 0, width: 794, transformOrigin: 'top left', transform: `scale(${scale})` }}>
+        <div className="rs-preview__page">{children}</div>
+      </div>
+    </div>
   )
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolvePeriod, examRounds, athmanFromPosition, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
+import { resolvePeriod, examRounds, examDetails, athmanFromPosition, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
 
 const today = '2026-12-20' // a Sunday
 
@@ -39,8 +39,11 @@ test('rounds: per week, by order of tests', () => {
     s('2026-12-12', '2026-12-14T10:00:00Z', true), s('2026-12-12', '2026-12-13T10:00:00Z', false), // out of order: still دور ثان
     s('2026-12-19', '2026-12-20T10:00:00Z', false), s('2026-12-19', '2026-12-20T11:00:00Z', false), // راسب
   ])
-  assert.deepEqual(r, { weeks: 4, first: 1, second: 2, failed: 1, tests: 7 })
-  assert.deepEqual(examRounds([]), { weeks: 0, first: 0, second: 0, failed: 0, tests: 0 })
+  const { detail, ...counts } = r
+  assert.deepEqual(counts, { weeks: 4, first: 1, second: 2, failed: 1, tests: 7 })
+  assert.deepEqual(detail.map(d => d.result), ['first', 'second', 'second', 'failed'])
+  assert.deepEqual(detail.map(d => d.week), ['2026-11-28', '2026-12-05', '2026-12-12', '2026-12-19'])
+  assert.deepEqual(examRounds([]), { weeks: 0, first: 0, second: 0, failed: 0, tests: 0, detail: [] })
 })
 
 test('athman from the position, counted from the end of the Mushaf', () => {
@@ -68,5 +71,14 @@ test('message: the sheikh\'s edits win; empty figures show a dash', () => {
   assert.match(edited, /عدد الأثمان المحفوظة: 96/)
   assert.match(edited, /مستوى الحفظ الحالي: سورة الأعراف/)
   assert.match(edited, /ملاحظة الشيخ: ممتاز/)
+  assert.doesNotMatch(edited, /التقدير العام/)
+  assert.match(buildReportCardMessage(card, period, {}, { grade: 'جيد جدًا' }), /التقدير العام: جيد جدًا/)
+  assert.doesNotMatch(buildReportCardMessage(card, period, {}, { grade: 'أي شيء' }), /التقدير العام/)
   assert.equal(arabicDate('2026-12-20'), '20 ديسمبر 2026')
+})
+
+test('exam details: average score and kinds of test', () => {
+  const d = examDetails([{ score: 90, mode: 'naqza' }, { score: 70, mode: 'naqza' }, { score: 81, mode: 'juz' }])
+  assert.deepEqual(d, { avgScore: 80, modes: { naqza: 2, juz: 1 } })
+  assert.deepEqual(examDetails([]), { avgScore: null, modes: {} })
 })

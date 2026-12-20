@@ -19,6 +19,11 @@ import { enumerateDates, getWeekStartSaturday, addDays } from './attendanceServi
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 
+/* «التقدير العام», chosen by the sheikh (never computed). */
+export const GRADES = ['ممتاز', 'جيد جدًا', 'جيد', 'مقبول', 'يحتاج متابعة']
+
+export const MODE_LABELS = { naqza: 'نقزة', juz: 'جزء', five_hizb: 'خمسة أحزاب', quarter: 'ربع القرآن', half: 'نصف القرآن', full: 'القرآن كاملًا' }
+
 export const PERIOD_PRESETS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_6_months', 'this_year', 'term', 'custom']
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -115,13 +120,25 @@ export function examRounds(sessions = []) {
   let first = 0
   let second = 0
   let failed = 0
-  for (const tests of byWeek.values()) {
+  const detail = []
+  for (const [week, tests] of [...byWeek.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     tests.sort((a, b) => new Date(a.attempt_at) - new Date(b.attempt_at))
-    if (tests[0].passed) first++
-    else if (tests.some(t => t.passed)) second++
-    else failed++
+    let result
+    if (tests[0].passed) { first++; result = 'first' }
+    else if (tests.some(t => t.passed)) { second++; result = 'second' }
+    else { failed++; result = 'failed' }
+    detail.push({ week, result, tests: tests.length })
   }
-  return { weeks: byWeek.size, first, second, failed, tests: sessions.length }
+  return { weeks: byWeek.size, first, second, failed, tests: sessions.length, detail }
+}
+
+/** Average score (out of 100) and the kinds of test, for the printed report. Pure. */
+export function examDetails(sessions = []) {
+  const scored = sessions.filter(s => Number.isFinite(Number(s.score)))
+  const avgScore = scored.length ? Math.round(scored.reduce((n, s) => n + Number(s.score), 0) / scored.length) : null
+  const modes = {}
+  for (const s of sessions) if (s.mode) modes[s.mode] = (modes[s.mode] || 0) + 1
+  return { avgScore, modes }
 }
 
 /** Athman memorised, from the current position, counted from the end of the Mushaf (inclusive). */
@@ -169,16 +186,18 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
   }
   const { rows: students } = await pool.query(
     `select s.id, s.number, s.name, s.current_naqza, s.qalam_count, s.memorization_thumun_id, s.memorization_surah,
-            s.created_at, (select min(attendance_date)::text from attendance_records a where a.student_id = s.id) as first_attendance
+            s.photo_url, s.updated_at, s.date_of_birth::text as date_of_birth,
+            s.created_at, (select min(attendance_date)::text from attendance_records a where a.student_id = s.id) as first_attendance,
+            (select min((attempt_at at time zone '${HALAQA_TIME_ZONE}')::date)::text from sessions x where x.student_id = s.id) as first_test
      from students s where s.user_id = $1${filter} order by s.number asc`,
     params
   )
   if (!students.length) return []
   const ids = students.map(s => s.id)
 
-  const [{ rows: sessions }, { rows: records }, calendar] = await Promise.all([
+  const [{ rows: sessions }, { rows: records }, calendar, { rows: [tracking] }] = await Promise.all([
     pool.query(
-      `select student_id, week_start_date::text as week_start_date, attempt_at, passed
+      `select student_id, week_start_date::text as week_start_date, attempt_at, passed, score, mode
        from sessions where student_id = any($1::uuid[])
          and (attempt_at at time zone $4)::date between $2::date and $3::date`,
       [ids, from, to, HALAQA_TIME_ZONE]
@@ -189,6 +208,12 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
       [ids, from, to]
     ),
     getCalendarSettings(userId),
+    /* When the sheikh started taking attendance at all: no one is absent before that. */
+    pool.query(
+      `select min(a.attendance_date)::text as since from attendance_records a
+       join students s on s.id = a.student_id where s.user_id = $1`,
+      [userId]
+    ),
   ])
 
   const days = enumerateDates(from, to).map(date => ({ date, closed: getCalendarStatus(date, calendar).closed }))
@@ -198,23 +223,37 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
   for (const r of records) (presentBy.get(r.student_id) || presentBy.set(r.student_id, new Set()).get(r.student_id)).add(r.d)
 
   return students.map(st => {
-    const joined = [dayOf(st.created_at), st.first_attendance].filter(Boolean).sort()[0] || from
+    /* Joined: the earliest of his record, his first attendance and his first test (records may be imported later). */
+    const joined = [dayOf(st.created_at), st.first_attendance, st.first_test].filter(Boolean).sort()[0] || from
+    const counting = [joined, tracking?.since || today].sort()[1]
     const present = presentBy.get(st.id) || new Set()
     let studyDays = 0
     let absent = 0
+    const months = new Map()
     for (const d of days) {
-      if (d.closed || d.date < joined || d.date > today) continue
+      if (d.closed || d.date < counting || d.date > today) continue
       studyDays++
-      if (!present.has(d.date)) absent++
+      const m = d.date.slice(0, 7)
+      if (!months.has(m)) months.set(m, { month: m, present: 0, absent: 0 })
+      if (present.has(d.date)) months.get(m).present++
+      else { absent++; months.get(m).absent++ }
     }
+    const tests = sessionsBy.get(st.id) || []
     return {
-      student: { id: st.id, number: st.number, name: st.name },
+      student: {
+        id: st.id, number: st.number, name: st.name,
+        dateOfBirth: st.date_of_birth || null,
+        photoUrl: st.photo_url || null,
+        updatedAt: st.updated_at,
+        joined,
+      },
+      totalAthman: thumuns.length || 480,
       athman: athmanFromPosition(st, thumuns),
       level: levelFromPosition(st, thumuns),
       naqza: st.current_naqza ?? null,
       qalam: formatQalamOrdinal(st.qalam_count),
-      exams: examRounds(sessionsBy.get(st.id) || []),
-      attendance: { present: present.size, absent, studyDays },
+      exams: { ...examRounds(tests), ...examDetails(tests) },
+      attendance: { present: present.size, absent, studyDays, byMonth: [...months.values()] },
     }
   })
 }
@@ -229,6 +268,7 @@ export function buildReportCardMessage(card, period, { sheikh_name, masjid_name 
   const athman = overrides.athman !== undefined && overrides.athman !== null && overrides.athman !== '' ? overrides.athman : card.athman
   const level = String(overrides.level ?? '').trim() || card.level || '—'
   const note = String(overrides.note ?? '').trim()
+  const grade = GRADES.includes(overrides.grade) ? overrides.grade : ''
   const lines = [
     `📋 *صحيفة تقييم الطالب: ${card.student.name}*`,
     `🗓️ الفترة: ${period.label}`,
@@ -246,6 +286,7 @@ export function buildReportCardMessage(card, period, { sheikh_name, masjid_name 
     `• أيام الحضور: ${card.attendance.present}`,
     `• أيام الغياب: ${card.attendance.absent}`,
   ]
+  if (grade) lines.push('', `🏅 *التقدير العام: ${grade}*`)
   if (note) lines.push('', `✍️ ملاحظة الشيخ: ${note}`)
   const footer = []
   if (masjid_name) footer.push(`🕌 ${masjid_name}`)

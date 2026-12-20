@@ -3,6 +3,7 @@ import { auth } from '../api'
 import PageHeader from './ui/PageHeader.jsx'
 import SectionCard from './ui/SectionCard.jsx'
 import WhatsAppBanner from './ui/WhatsAppBanner.jsx'
+import SignatureCard from './ui/SignatureCard.jsx'
 
 const WEEKDAYS = [
   { id: 'sat', label: 'السبت' },
@@ -156,6 +157,10 @@ export default function Settings({ user, onBack, onSaved, onOpenWhatsApp }) {
             {saving ? 'جاري الحفظ…' : 'حفظ الإعدادات'}
           </button>
         </form>
+      </SectionCard>
+
+      <SectionCard title="توقيعك على صحائف التقييم">
+        <SignatureCard />
       </SectionCard>
 
       <SectionCard title="أيام الدراسة والعطل">
