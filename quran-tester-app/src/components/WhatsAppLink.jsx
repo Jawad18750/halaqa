@@ -365,6 +365,9 @@ function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel, onReview, platfo
             <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" />
             ننتظر أن تكتب الرمز… ستتغيّر هذه الصفحة وحدها إلى «تم الربط».
           </p>
+          <button type="button" className="btn btn--ghost" onClick={onNewCode} disabled={busy === 'code'}>
+            <i className="fa-solid fa-rotate-right" aria-hidden="true" /> {busy === 'code' ? 'جارٍ الطلب…' : 'رمز جديد'}
+          </button>
         </>
       ) : renewing ? (
         <div className="wa-code wa-code--wait"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> نجهّز رمزًا جديدًا… اكتب الرمز الجديد عندما يظهر.</div>
@@ -381,6 +384,12 @@ function CodeStep({ pairing, leftMs, busy, onNewCode, onCancel, onReview, platfo
         <i className="fa-solid fa-lightbulb" aria-hidden="true" />
         إن كنت تفتح هذه الصفحة على نفس الهاتف: اضغط «نسخ الرمز» أولًا، ثم ارجع إلى واتساب والصق الرمز.
         وإن ظهر لك إشعار من واتساب يطلب الرمز، فاضغط عليه واكتب الرمز فيه.
+      </p>
+
+      <p className="wa-tip wa-tip--warn">
+        <i className="fa-solid fa-circle-exclamation" aria-hidden="true" />
+        إن ظهر لك في واتساب «تعذّر ربط الجهاز»: فالغالب أن هاتفك مربوط بأربعة أجهزة، وهو الحد. احذف جهازًا قديمًا من
+        «الأجهزة المرتبطة» (اضغط عليه ثم «تسجيل الخروج»)، ثم اضغط «رمز جديد» هنا.
       </p>
 
       <button type="button" className="wa-help-toggle" onClick={onReview}>

@@ -10115,3 +10115,4 @@ select.input { appearance: none; }
 .mock-tap--row .mock-tap__hand { left: 18px; bottom: -14px; }
 @keyframes mock-pulse { 0%, 100% { box-shadow: 0 0 0 3px #f59e0b; } 50% { box-shadow: 0 0 0 7px rgba(245, 158, 11, .35); } }
 @media (prefers-reduced-motion: reduce) { .mock-tap { animation: none; } }
+.wa-tip--warn { background: color-mix(in srgb, var(--warning) 10%, transparent); }
