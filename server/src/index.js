@@ -9,6 +9,7 @@ import backupRoutes from './routes/backup.js'
 import guardianRoutes from './routes/guardians.js'
 import telegramRoutes from './routes/telegram.js'
 import whatsappRoutes from './routes/whatsapp.js'
+import reportRoutes from './routes/reports.js'
 import { startWhatsAppWorker, stopWhatsAppWorker, isWhatsAppConfigured } from './lib/waService.js'
 import notificationRoutes from './routes/notifications.js'
 import attendanceRoutes from './routes/attendance.js'
@@ -169,10 +170,11 @@ app.use('/notifications', notificationRoutes)
 app.use('/attendance', attendanceRoutes)
 app.use('/telegram', telegramRoutes)
 app.use('/whatsapp', whatsappRoutes)
+app.use('/reports', reportRoutes)
 
 // 404 handler for API routes to help debug missing endpoints
 app.use((req, res, next) => {
-  const prefixes = ['/auth', '/students', '/sessions', '/guardians', '/notifications', '/attendance', '/telegram', '/whatsapp', '/backup']
+  const prefixes = ['/auth', '/students', '/sessions', '/guardians', '/notifications', '/attendance', '/telegram', '/whatsapp', '/reports', '/backup']
   if (prefixes.some(p => req.path.startsWith(p))) {
     return res.status(404).type('text/plain').send(`Not Found: ${req.method} ${req.path}`)
   }

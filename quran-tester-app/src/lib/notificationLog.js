@@ -3,6 +3,7 @@ export const NOTIFICATION_TYPE_LABELS = {
   weekly_attendance: 'حضور أسبوعي',
   broadcast: 'رسالة يدوية',
   attendance_overview_report: 'تقرير لي',
+  report_card: 'صحيفة تقييم',
   telegram_linked: 'ربط Telegram',
 }
 
@@ -11,6 +12,7 @@ export const NOTIFICATION_TYPE_ICONS = {
   weekly_attendance: 'fa-calendar-week',
   broadcast: 'fa-paper-plane',
   attendance_overview_report: 'fa-chart-column',
+  report_card: 'fa-file-lines',
   telegram_linked: 'fa-link',
 }
 
@@ -31,6 +33,7 @@ export const TYPE_FILTERS = [
   { id: 'weekly_attendance', label: 'حضور أسبوعي' },
   { id: 'broadcast', label: 'رسالة يدوية' },
   { id: 'attendance_overview_report', label: 'تقرير لي' },
+  { id: 'report_card', label: 'صحيفة تقييم' },
   { id: 'telegram_linked', label: 'ربط Telegram' },
 ]
 

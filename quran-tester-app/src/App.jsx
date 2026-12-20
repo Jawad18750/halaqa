@@ -16,6 +16,7 @@ import AddStudent from './components/AddStudent'
 import FreestyleRandomizer from './components/FreestyleRandomizer'
 import Settings from './components/Settings'
 import WhatsAppLink from './components/WhatsAppLink'
+import ReportCards from './components/ReportCards'
 import Attendance from './components/Attendance'
 import QRPrint from './components/QRPrint'
 import AttendanceOverview from './components/AttendanceOverview'
@@ -47,6 +48,7 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [studentsListFocus, setStudentsListFocus] = useState(null)
   const [messageLogFocus, setMessageLogFocus] = useState(null)
+  const [reportFocus, setReportFocus] = useState(null)
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light')
   const [fontScale, setFontScale] = useState(() => Number(localStorage.getItem('fontScale') || 1))
   const [highContrast, setHighContrast] = useState(() => localStorage.getItem('contrast') === '1')
@@ -91,6 +93,7 @@ export default function App() {
   }, [])
 
   function navigate(v, focus) {
+    setReportFocus(v === 'reports' ? focus?.studentId || null : null)
     if (v === 'messageLog') {
       setMessageLogFocus(focus || null)
     } else if (v !== 'messageLog') {
@@ -271,6 +274,15 @@ export default function App() {
         {view === 'backup' && <Backup onBack={goDashboard} />}
         {view === 'settings' && (
           <Settings user={user} onBack={goDashboard} onSaved={setUser} onOpenWhatsApp={() => navigate('whatsapp')} />
+        )}
+        {view === 'reports' && (
+          <ReportCards
+            key={reportFocus || 'all'}
+            focusStudentId={reportFocus}
+            onBack={goDashboard}
+            onOpenMessageLog={() => navigate('messageLog')}
+            onOpenSettings={() => navigate('settings')}
+          />
         )}
         {view === 'whatsapp' && (
           <WhatsAppLink onBack={goDashboard} onOpenMessageLog={() => navigate('messageLog')} />

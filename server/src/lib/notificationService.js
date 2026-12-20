@@ -764,3 +764,46 @@ export async function sendTodayResultsNotifications(userId, { studentIds = null,
 
   return { date: targetDate, results, summary }
 }
+
+/**
+ * صحيفة التقييم (WEB-29) to each student's guardians: the primary one and any
+ * marked for results, like a test result. `items` are { card, text }. A tap
+ * repeated within 10 minutes sends nothing twice; a later resend goes out.
+ */
+export async function sendReportCards({ userId, period, items }) {
+  const number = await numberFor(userId)
+  const stats = { ...emptyStats(), noRecipient: 0, students: items.length }
+  const batchId = randomUUID()
+  for (const { card, text } of items) {
+    const { rows: recipients } = await pool.query(
+      `select distinct g.id as guardian_id, g.phone_e164, g.notify_off, gt.telegram_chat_id, gt.opt_out
+       from guardian_students gs
+       join guardians g on g.id = gs.guardian_id and g.user_id = $1
+       left join guardian_telegram gt on gt.guardian_id = g.id
+       where gs.student_id = $2 and (gs.is_primary = true or gs.notify_on_result = true)`,
+      [userId, card.student.id]
+    )
+    if (!recipients.length) {
+      stats.noRecipient++
+      await logNotification({
+        userId, studentId: card.student.id, status: 'skipped_no_recipient',
+        messageBody: text, notificationType: 'report_card', batchId,
+      })
+      continue
+    }
+    for (const r of recipients) {
+      const status = await deliver({
+        userId,
+        number,
+        recipient: r,
+        text,
+        notificationType: 'report_card',
+        studentId: card.student.id,
+        batchId,
+        dedupeKey: `report_card:${card.student.id}:${period.from}:${period.to}:${r.guardian_id}:m${tapBucket()}`,
+      })
+      count(stats, status)
+    }
+  }
+  return { ...stats, batchId }
+}

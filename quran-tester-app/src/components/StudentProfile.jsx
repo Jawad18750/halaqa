@@ -263,6 +263,11 @@ export default function StudentProfile({
                 <i className="fa-solid fa-clock-rotate-left" /> السجل الكامل
               </button>
             )}
+            {onNavigate && (
+              <button type="button" className="btn btn--ghost" onClick={() => onNavigate('reports', { studentId: student.id })}>
+                <i className="fa-solid fa-file-lines" /> صحيفة التقييم
+              </button>
+            )}
           </>
         )}
       />
