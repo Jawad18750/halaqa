@@ -120,6 +120,19 @@
 .rs__wk-cell.second { background: #f8e9cc; color: var(--rs-mid); border-color: #ebcf96; }
 .rs__wk-cell.failed { background: #f7d9d6; color: var(--rs-bad); border-color: #eab4ae; }
 .rs__wk-cell.none { background: #fff; color: #9aa5b1; border: 0.25mm dashed #c4ccd4; font-weight: 400; }
+.rs__days { display: grid; gap: 1mm; }
+.rs__days li { display: grid; justify-items: center; gap: 0.2mm; padding: 1mm 0; border-radius: 1.2mm; border: 0.25mm solid var(--rs-line); }
+.rs__days li span { font-size: 6.8pt; color: var(--rs-muted); line-height: 1.2; }
+.rs__days li b { font-size: 11pt; line-height: 1.1; }
+.rs__days li.present { background: #eaf5ee; border-color: #bfe0cb; }
+.rs__days li.present b { color: var(--rs-ok); }
+.rs__days li.absent { background: #fbeceb; border-color: #f0c3bf; }
+.rs__days li.absent b { color: var(--rs-bad); }
+.rs__att-tbl { width: 100%; border-collapse: collapse; font-size: 8.2pt; line-height: 1.35; }
+.rs__att-tbl th { font-size: 7.6pt; color: var(--rs-muted); font-weight: 600; text-align: start; padding: 0.8mm 1.5mm; border-bottom: 0.3mm solid var(--rs-line); }
+.rs__att-tbl td { padding: 0.55mm 1.5mm; border-bottom: 0.2mm solid #eef1f4; }
+.rs__att-tbl td.ok b { color: var(--rs-ok); }
+.rs__att-tbl td.bad b { color: var(--rs-bad); }
 .rs__legend { display: flex; flex-wrap: wrap; gap: 1mm 5mm; font-size: 7.5pt; color: var(--rs-muted); }
 .rs__legend .rs__wk-cell { display: inline-grid; width: 4.5mm; height: 4mm; font-size: 7pt; vertical-align: middle; margin-inline-end: 0.8mm; }
 .rs__months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1mm 1.5mm; align-items: end; padding-top: 1.5mm; border-top: 0.3mm dashed var(--rs-line); }

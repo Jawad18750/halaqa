@@ -197,7 +197,7 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
 
   const [{ rows: sessions }, { rows: records }, calendar, { rows: [tracking] }] = await Promise.all([
     pool.query(
-      `select student_id, week_start_date::text as week_start_date, attempt_at, passed, score, mode
+      `select student_id, week_start_date::text as week_start_date, attempt_at, passed, score, mode, thumun_id
        from sessions where student_id = any($1::uuid[])
          and (attempt_at at time zone $4)::date between $2::date and $3::date`,
       [ids, from, to, HALAQA_TIME_ZONE]
@@ -217,6 +217,8 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
   ])
 
   const days = enumerateDates(from, to).map(date => ({ date, closed: getCalendarStatus(date, calendar).closed }))
+  /* A week or a month gets day-by-day attendance and every exam attempt on the sheet. */
+  const short = days.length <= 31
   const sessionsBy = new Map()
   for (const s of sessions) (sessionsBy.get(s.student_id) || sessionsBy.set(s.student_id, []).get(s.student_id)).push(s)
   const presentBy = new Map()
@@ -239,6 +241,15 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
       else { absent++; months.get(m).absent++ }
     }
     const tests = sessionsBy.get(st.id) || []
+    const detail = short
+      ? {
+          days: days.map(d => ({
+            date: d.date,
+            status: d.closed ? 'closed' : d.date < counting || d.date > today ? 'none' : present.has(d.date) ? 'present' : 'absent',
+          })),
+          attempts: attemptsOf(tests, thumuns),
+        }
+      : {}
     return {
       student: {
         id: st.id, number: st.number, name: st.name,
@@ -253,9 +264,34 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
       naqza: st.current_naqza ?? null,
       qalam: formatQalamOrdinal(st.qalam_count),
       exams: { ...examRounds(tests), ...examDetails(tests) },
-      attendance: { present: present.size, absent, studyDays, byMonth: [...months.values()] },
+      attendance: { present: present.size, absent, studyDays, byMonth: [...months.values()], days: detail.days },
+      attempts: detail.attempts,
     }
   })
+}
+
+/**
+ * Each exam attempt of a short period, in order: its day, kind, ثمن, score,
+ * and its round within its week (the first attempt of a week is الدور الأول).
+ */
+export function attemptsOf(tests = [], thumuns = []) {
+  const seen = new Map()
+  return [...tests]
+    .sort((a, b) => new Date(a.attempt_at) - new Date(b.attempt_at))
+    .map(t => {
+      const week = String(t.week_start_date)
+      const n = (seen.get(week) || 0) + 1
+      seen.set(week, n)
+      const th = (thumuns || []).find(x => Number(x.id) === Number(t.thumun_id))
+      return {
+        date: dayOf(t.attempt_at),
+        mode: t.mode,
+        thumun: th ? `${th.name} (سورة ${th.surah})` : null,
+        score: t.score,
+        passed: Boolean(t.passed),
+        round: n,
+      }
+    })
 }
 
 const num = (n) => (n === null || n === undefined || n === '' ? '—' : String(n))

@@ -9,6 +9,8 @@ import './ReportSheet.css'
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 const GRADES = ['ممتاز', 'جيد جدًا', 'جيد', 'مقبول', 'يحتاج متابعة']
 const MODE_LABELS = { naqza: 'نقزة', juz: 'جزء', five_hizb: 'خمسة أحزاب', quarter: 'ربع القرآن', half: 'نصف القرآن', full: 'القرآن كاملًا' }
+const DAY_NAMES = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
+const dayName = (iso) => DAY_NAMES[new Date(`${iso}T12:00:00Z`).getUTCDay()]
 const WEEK_NAMES = ['الأسبوع الأول', 'الأسبوع الثاني', 'الأسبوع الثالث', 'الأسبوع الرابع', 'الأسبوع الخامس']
 const RESULT = {
   first: { mark: '✓', label: 'ناجح دور أول' },
@@ -109,6 +111,11 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
   const modes = Object.entries(ex.modes || {}).sort((a, b) => b[1] - a[1])
   const months = att.byMonth || []
   const initials = card.student.name.split(/\s+/).slice(0, 2).map(w => w[0]).join(' ')
+  const short = Array.isArray(att.days)
+  /* A week shows every study day; a month only the attempts (its attendance numbers are above). */
+  const week = short && att.days.length <= 7
+  const studyDays = short ? att.days.filter(d => d.status === 'present' || d.status === 'absent') : []
+  const closedDays = short ? att.days.filter(d => d.status === 'closed').length : 0
   const cal = weekCalendar(ex.detail || [], { from: period.from, to: period.to, joined: card.student.joined })
 
   return (
@@ -121,7 +128,7 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
           <div className="rs__ornament" aria-hidden="true"><span /><i /><span /></div>
           <dl className="rs__info">
             <div><dt>الحلقة</dt><dd>{masjidName || 'حلقة تحفيظ القرآن الكريم'}</dd></div>
-            <div><dt>الفترة الزمنية</dt><dd>{period.label}</dd></div>
+            <div><dt>الفترة الزمنية</dt><dd>{(/\(([^)]+)\)$/.exec(period.label) || [])[1] || period.label}</dd></div>
             <div><dt>تاريخ الإصدار</dt><dd>{longDate(issuedOn || today)}</dd></div>
           </dl>
         </header>
@@ -203,7 +210,54 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
             </p>
           </section>
 
-          {cal.months.length > 0 && (
+          {week && (
+            <section className="rs__box rs__weeks">
+              <h3>الحضور يومًا بيوم</h3>
+              <ol className="rs__days" style={{ gridTemplateColumns: `repeat(${Math.min(11, Math.max(5, studyDays.length))}, 1fr)` }}>
+                {studyDays.map(d => (
+                  <li key={d.date} className={d.status}>
+                    <span>{dayName(d.date)}</span>
+                    <b>{d.status === 'present' ? '✓' : d.status === 'absent' ? '✗' : '—'}</b>
+                    <span>{dm(d.date)}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="rs__legend">
+                <span className="first">✓ حاضر</span>
+                <span className="failed">✗ غائب</span>
+                {closedDays > 0 && <span>أيام العطل في الفترة: {closedDays}</span>}
+              </p>
+            </section>
+          )}
+
+          {short && (
+            <section className="rs__box rs__weeks">
+              <h3>محاولات الامتحان في الفترة</h3>
+              {card.attempts?.length ? (
+                <table className="rs__att-tbl">
+                  <thead>
+                    <tr><th>اليوم</th><th>نوع الامتحان</th><th>الثُّمن المختبر</th><th>الدور</th><th>الدرجة</th><th>النتيجة</th></tr>
+                  </thead>
+                  <tbody>
+                    {card.attempts.slice(0, 14).map((a, i) => (
+                      <tr key={i}>
+                        <td>{dayName(a.date)} {dm(a.date)}</td>
+                        <td>{MODE_LABELS[a.mode] || a.mode || '—'}</td>
+                        <td>{a.thumun || '—'}</td>
+                        <td>{a.round === 1 ? 'الأول' : 'الثاني'}</td>
+                        <td>{a.score ?? '—'}</td>
+                        <td className={a.passed ? 'ok' : 'bad'}><b>{a.passed ? 'ناجح' : 'راسب'}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="rs__sub">لم يُمتحن الطالب في هذه الفترة.</p>
+              )}
+            </section>
+          )}
+
+          {!short && cal.months.length > 0 && (
             <section className="rs__box rs__weeks">
               <div className="rs__weeks-head">
                 <h3>نتائج الامتحان الأسبوعي، أسبوعًا بأسبوع</h3>
