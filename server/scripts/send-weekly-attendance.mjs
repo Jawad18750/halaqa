@@ -43,7 +43,14 @@ async function main() {
   }
 
   console.log(`[attendance-weekly] ${new Date().toISOString()} previous halaqa week ${from} → ${to}`)
+  /* Accounts on WhatsApp get the Sunday report card instead (scripts/send-weekly-report-cards.mjs). */
+  const { rows: onWhatsApp } = await pool.query('select user_id from wa_numbers where linked_at is not null')
+  const skip = new Set(process.argv.includes('--include-whatsapp') ? [] : onWhatsApp.map(r => r.user_id))
   for (const user of users) {
+    if (skip.has(user.id)) {
+      console.log(`[attendance-weekly] ${user.username}: skipped (WhatsApp: the Sunday report card covers attendance)`)
+      continue
+    }
     const result = await sendWeeklyAttendanceNotifications({ userId: user.id, from, to })
     console.log(`[attendance-weekly] ${user.username}:`, result)
   }

@@ -99,8 +99,8 @@ router.patch('/settings', async (req, res) => {
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : null
     if (!token) return res.status(401).json({ error: 'Unauthorized' })
     const payload = jwt.verify(token, process.env.JWT_SECRET)
-    const { sheikh_name, masjid_name, study_days, holiday_country, holiday_overrides } = req.body || {}
-    const user = await updateUserSettings(payload.sub, { sheikh_name, masjid_name, study_days, holiday_country, holiday_overrides })
+    const { sheikh_name, masjid_name, study_days, holiday_country, holiday_overrides, term_start } = req.body || {}
+    const user = await updateUserSettings(payload.sub, { sheikh_name, masjid_name, study_days, holiday_country, holiday_overrides, term_start })
     res.json({ user })
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message || 'تعذر حفظ الإعدادات' })

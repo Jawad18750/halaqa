@@ -16,12 +16,13 @@ import AddStudent from './components/AddStudent'
 import FreestyleRandomizer from './components/FreestyleRandomizer'
 import Settings from './components/Settings'
 import WhatsAppLink from './components/WhatsAppLink'
+import ReportCards from './components/ReportCards'
 import Attendance from './components/Attendance'
 import QRPrint from './components/QRPrint'
 import AttendanceOverview from './components/AttendanceOverview'
 import MessageLog from './components/MessageLog'
 import TodayResults from './components/TodayResults'
-import { students as studentsApi } from './api'
+import { students as studentsApi, whatsapp as whatsappApi } from './api'
 import AppShell from './components/layout/AppShell'
 import { MessageSettingsProvider } from './lib/MessageSettingsContext.jsx'
 import { auth, getToken } from './api'
@@ -39,6 +40,8 @@ const WIDE_VIEWS = new Set(['dashboard', 'leaderboard', 'weekly', 'attendance', 
 
 export default function App() {
   const [user, setUser] = useState(null)
+  /* WhatsApp linked (now or before): guardians are reached on WhatsApp and Telegram leaves the screens. */
+  const [waMode, setWaMode] = useState(false)
   const [selectedStudent, setSelectedStudent] = useState(null)
   const [view, setView] = useState('dashboard')
   const [returnView, setReturnView] = useState(null)
@@ -47,6 +50,7 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [studentsListFocus, setStudentsListFocus] = useState(null)
   const [messageLogFocus, setMessageLogFocus] = useState(null)
+  const [reportFocus, setReportFocus] = useState(null)
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light')
   const [fontScale, setFontScale] = useState(() => Number(localStorage.getItem('fontScale') || 1))
   const [highContrast, setHighContrast] = useState(() => localStorage.getItem('contrast') === '1')
@@ -63,6 +67,11 @@ export default function App() {
   useEffect(() => {
     if (getToken()) auth.me().then(({ user: u }) => setUser(u)).catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (!user?.id) { setWaMode(false); return }
+    whatsappApi.status().then(s => setWaMode(Boolean(s?.everLinked))).catch(() => {})
+  }, [user?.id])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -91,6 +100,7 @@ export default function App() {
   }, [])
 
   function navigate(v, focus) {
+    setReportFocus(v === 'reports' ? focus?.studentId || null : null)
     if (v === 'messageLog') {
       setMessageLogFocus(focus || null)
     } else if (v !== 'messageLog') {
@@ -272,8 +282,17 @@ export default function App() {
         {view === 'settings' && (
           <Settings user={user} onBack={goDashboard} onSaved={setUser} onOpenWhatsApp={() => navigate('whatsapp')} />
         )}
+        {view === 'reports' && (
+          <ReportCards
+            key={reportFocus || 'all'}
+            focusStudentId={reportFocus}
+            onBack={goDashboard}
+            onOpenMessageLog={() => navigate('messageLog')}
+            onOpenSettings={() => navigate('settings')}
+          />
+        )}
         {view === 'whatsapp' && (
-          <WhatsAppLink onBack={goDashboard} onOpenMessageLog={() => navigate('messageLog')} />
+          <WhatsAppLink onBack={goDashboard} onOpenMessageLog={() => navigate('messageLog')} onStatus={(st) => setWaMode(Boolean(st?.everLinked))} />
         )}
         {view === 'attendance' && (
           <Attendance onBack={goDashboard} onPrint={() => navigate('qrcodes')} />
@@ -324,7 +343,7 @@ export default function App() {
     : null
 
   return (
-    <MessageSettingsProvider user={user}>
+    <MessageSettingsProvider user={user} waMode={waMode}>
       <AppShell
       theme={theme}
       view={view}

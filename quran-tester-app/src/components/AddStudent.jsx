@@ -7,6 +7,7 @@ import {
   saveSiblingGuardianTemplate,
   needsInvite,
   telegramStatus,
+  isWhatsAppMode,
 } from '../lib/guardianUi.js'
 import { confirmDialog } from './ui/ConfirmDialog.jsx'
 import PageHeader from './ui/PageHeader.jsx'
@@ -65,6 +66,7 @@ function PreviewCard({ number, name, naqza, photoPreview, naqzaLabels }) {
 }
 
 export default function AddStudent({ thumuns, onBack, onOpenStudent, onDone }) {
+  const waMode = isWhatsAppMode()
   const [step, setStep] = useState(1)
   const [created, setCreated] = useState(null)
   const [savedGuardians, setSavedGuardians] = useState([])
@@ -397,11 +399,13 @@ export default function AddStudent({ thumuns, onBack, onOpenStudent, onDone }) {
             {step === 2 && (
               <section className="add-student-step">
                 <div className="add-student-telegram-info">
-                  <i className="fa-brands fa-telegram" aria-hidden />
+                  <i className={waMode ? 'fa-brands fa-whatsapp' : 'fa-brands fa-telegram'} aria-hidden />
                   <div>
-                    <strong>إشعارات Telegram لأولياء الأمور</strong>
+                    <strong>{waMode ? 'رسائل أولياء الأمور على واتساب' : 'إشعارات Telegram لأولياء الأمور'}</strong>
                     <p className="meta">
-                      أرسل الدعوة لولي الأمر — يضغط الرابط أو يرسل الرقم (6 أرقام) للبوت مرة واحدة، ثم تصل النتائج تلقائياً 📬
+                      {waMode
+                        ? 'اكتب رقم ولي الأمر الصحيح، وتصله النتائج على واتساب من رقمك تلقائياً، بلا أي خطوة منه.'
+                        : 'أرسل الدعوة لولي الأمر — يضغط الرابط أو يرسل الرقم (6 أرقام) للبوت مرة واحدة، ثم تصل النتائج تلقائياً 📬'}
                     </p>
                   </div>
                 </div>
@@ -473,7 +477,7 @@ export default function AddStudent({ thumuns, onBack, onOpenStudent, onDone }) {
                     })}
                   </ul>
                 )}
-                {reviewGuardians.some(r => {
+                {!waMode && reviewGuardians.some(r => {
                   const g = r.mode === 'existing' ? existingGuardians.find(x => x.id === r.guardianId) : null
                   return !g || needsInvite(g)
                 }) && (
@@ -491,6 +495,11 @@ export default function AddStudent({ thumuns, onBack, onOpenStudent, onDone }) {
                 </div>
                 <h2 className="add-student-success__title">تمت إضافة {created.name}</h2>
 
+                {waMode ? (
+                  <p className="meta add-student-review-note">
+                    <i className="fa-brands fa-whatsapp" aria-hidden /> ستصل نتائج {created.name} لأولياء أمره على واتساب تلقائياً.
+                  </p>
+                ) : (
                 <GuardianInvitePanel
                   guardians={savedGuardians}
                   studentName={created.name}
@@ -500,6 +509,7 @@ export default function AddStudent({ thumuns, onBack, onOpenStudent, onDone }) {
                   onToast={setToast}
                   onInviteFallback={setInviteFallback}
                 />
+                )}
 
                 <div className="add-student-success__actions">
                   <button type="button" className="btn btn--primary" onClick={() => onOpenStudent?.(created, 'students')}>

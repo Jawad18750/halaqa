@@ -324,3 +324,22 @@ export const whatsapp = {
     return await request(`/whatsapp/guardians/${guardianId}/notify`, { method: 'POST', body: JSON.stringify({ on }) })
   },
 }
+
+/* صحيفة تقييم الطالب (WEB-29, server/src/routes/reports.js). */
+export const reports = {
+  async preview({ preset, from, to, studentIds } = {}) {
+    return await request('/reports/preview', { method: 'POST', body: JSON.stringify({ preset, from, to, studentIds }) }, 30000)
+  },
+  async send({ preset, from, to, items }) {
+    return await request('/reports/send', { method: 'POST', body: JSON.stringify({ preset, from, to, items }) }, 60000)
+  },
+  async signature() {
+    return await request('/reports/signature')
+  },
+  async saveSignature(signature) {
+    return await request('/reports/signature', { method: 'POST', body: JSON.stringify({ signature }) })
+  },
+  async removeSignature() {
+    return await request('/reports/signature', { method: 'DELETE' })
+  },
+}

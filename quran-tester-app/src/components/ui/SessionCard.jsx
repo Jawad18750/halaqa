@@ -1,6 +1,7 @@
 import Badge from './Badge.jsx'
 import Clamp from '../Clamp.jsx'
 import EditableSessionTime from './EditableSessionTime.jsx'
+import { chanIcon } from '../../lib/guardianUi.js'
 import {
   modeLabel,
   resultLabel,
@@ -112,7 +113,7 @@ export default function SessionCard({
                 disabled={notifyBusy}
                 onClick={onNotify}
               >
-                <i className="fa-brands fa-telegram" aria-hidden />
+                <i className={chanIcon()} aria-hidden />
                 <span>{notifyBusy ? 'جاري الإرسال…' : 'إرسال للولي'}</span>
               </button>
             )}

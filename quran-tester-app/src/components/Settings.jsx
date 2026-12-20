@@ -3,6 +3,7 @@ import { auth } from '../api'
 import PageHeader from './ui/PageHeader.jsx'
 import SectionCard from './ui/SectionCard.jsx'
 import WhatsAppBanner from './ui/WhatsAppBanner.jsx'
+import SignatureCard from './ui/SignatureCard.jsx'
 
 const WEEKDAYS = [
   { id: 'sat', label: 'السبت' },
@@ -27,6 +28,7 @@ export default function Settings({ user, onBack, onSaved, onOpenWhatsApp }) {
   const [masjidName, setMasjidName] = useState(user?.masjid_name || '')
   const [studyDays, setStudyDays] = useState(user?.study_days || ['sat', 'sun', 'mon', 'tue', 'wed'])
   const [libyaHolidays, setLibyaHolidays] = useState((user?.holiday_country || 'LY') !== 'none')
+  const [termStart, setTermStart] = useState(user?.term_start || '')
   const [holidayOverrides, setHolidayOverrides] = useState(() => normalizeOverrides(user?.holiday_overrides))
   const [closedDate, setClosedDate] = useState('')
   const [closedReason, setClosedReason] = useState('')
@@ -42,7 +44,8 @@ export default function Settings({ user, onBack, onSaved, onOpenWhatsApp }) {
     setStudyDays(user?.study_days || ['sat', 'sun', 'mon', 'tue', 'wed'])
     setLibyaHolidays((user?.holiday_country || 'LY') !== 'none')
     setHolidayOverrides(normalizeOverrides(user?.holiday_overrides))
-  }, [user?.sheikh_name, user?.masjid_name, user?.study_days, user?.holiday_country, user?.holiday_overrides])
+    setTermStart(user?.term_start || '')
+  }, [user?.sheikh_name, user?.masjid_name, user?.study_days, user?.holiday_country, user?.holiday_overrides, user?.term_start])
 
   function toggleStudyDay(day) {
     setStudyDays(prev => {
@@ -90,6 +93,7 @@ export default function Settings({ user, onBack, onSaved, onOpenWhatsApp }) {
         study_days: studyDays,
         holiday_country: libyaHolidays ? 'LY' : 'none',
         holiday_overrides: holidayOverrides,
+        term_start: termStart || null,
       })
       onSaved?.(updated)
       setToast('تم حفظ الإعدادات')
@@ -155,6 +159,10 @@ export default function Settings({ user, onBack, onSaved, onOpenWhatsApp }) {
         </form>
       </SectionCard>
 
+      <SectionCard title="توقيعك على صحائف التقييم">
+        <SignatureCard />
+      </SectionCard>
+
       <SectionCard title="أيام الدراسة والعطل">
         <form className="stack settings-form" onSubmit={handleSave}>
           <div className="field">
@@ -173,6 +181,12 @@ export default function Settings({ user, onBack, onSaved, onOpenWhatsApp }) {
             </div>
             <span className="field__hint">الافتراضي من السبت إلى الأربعاء، ويمكن تغييره حسب نظام الحلقة.</span>
           </div>
+
+          <label className="field">
+            <span className="field__label">بداية الفصل الدراسي</span>
+            <input className="input" type="date" value={termStart} onChange={e => setTermStart(e.target.value)} />
+            <span className="field__hint">تُستعمل في «صحائف التقييم» لفترة «منذ بداية الفصل».</span>
+          </label>
 
           <label className="settings-toggle">
             <input type="checkbox" checked={libyaHolidays} onChange={e => setLibyaHolidays(e.target.checked)} />

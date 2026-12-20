@@ -5,7 +5,7 @@ import GuardianFormRows from './ui/GuardianFormRows.jsx'
 import GuardianInvitePanel from './ui/GuardianInvitePanel.jsx'
 import GuardianInviteModal from './ui/GuardianInviteModal.jsx'
 import GuardianMessageSheet from './ui/GuardianMessageSheet.jsx'
-import { emptyGuardianRow, isTelegramActive } from '../lib/guardianUi.js'
+import { emptyGuardianRow, isTelegramActive, isWhatsAppMode } from '../lib/guardianUi.js'
 
 export default function GuardianSection({ student, onToast }) {
   const [rows, setRows] = useState([])
@@ -144,7 +144,7 @@ export default function GuardianSection({ student, onToast }) {
 
       setLinkedGuardians(linked.filter(Boolean))
       setFormMode('invite')
-      onToast?.(reusedAny ? 'تم ربط ولي موجود مسبقاً — أرسل الدعوة الآن' : 'تم الحفظ — أرسل الدعوة الآن')
+      onToast?.(isWhatsAppMode() ? 'تم الحفظ — ستصله الرسائل على واتساب' : reusedAny ? 'تم ربط ولي موجود مسبقاً — أرسل الدعوة الآن' : 'تم الحفظ — أرسل الدعوة الآن')
     } catch (err) {
       if (err.status === 409 && err.existingGuardian) {
         setError(`${err.message} (${err.existingGuardian.name} — ${err.existingGuardian.phone_e164})`)
@@ -179,8 +179,9 @@ export default function GuardianSection({ student, onToast }) {
   return (
     <div className="guardian-section">
       <p className="meta guardian-section__hint">
-        اختر واتساب أو Telegram أو SMS — ولي الأمر يضغط الرابط أو يرسل الرقم (6 أرقام) للبوت.
-        يمكنك اختيار ولي مسجّل مسبقاً أو إضافة ولي جديد.
+        {isWhatsAppMode()
+          ? 'تصل الرسائل لولي الأمر على واتساب من رقمك، بلا أي خطوة منه. يمكنك اختيار ولي مسجّل مسبقاً أو إضافة ولي جديد.'
+          : 'اختر واتساب أو Telegram أو SMS — ولي الأمر يضغط الرابط أو يرسل الرقم (6 أرقام) للبوت. يمكنك اختيار ولي مسجّل مسبقاً أو إضافة ولي جديد.'}
       </p>
 
       {error && <div className="alert alert--error" style={{ marginBottom: 8 }}>{error}</div>}

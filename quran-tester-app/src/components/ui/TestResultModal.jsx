@@ -1,6 +1,7 @@
 import Badge from './Badge.jsx'
 import { resultLabel, gradeLabel, formatNaqza } from '../../lib/labels.js'
 import { useMotionMount } from '../../lib/useMotionMount.js'
+import { chanIcon } from '../../lib/guardianUi.js'
 
 export default function TestResultModal({
   open,
@@ -56,7 +57,7 @@ export default function TestResultModal({
           </button>
           {onViewMessage && (
             <button type="button" className="btn btn--ghost" onClick={onViewMessage}>
-              <i className="fa-brands fa-telegram" /> عرض الرسالة
+              <i className={chanIcon()} /> عرض الرسالة
             </button>
           )}
           <button type="button" className="btn btn--ghost" onClick={onList}>

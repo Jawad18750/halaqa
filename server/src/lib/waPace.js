@@ -65,19 +65,17 @@ export function underCaps(number, now = Date.now()) {
 
 /**
  * Where a notice goes, from the sheikh's number and the guardian.
- *  - 'telegram': the number was never linked (Halaqa as before), or it is down
- *    and this guardian has Telegram (the agreed fallback);
- *  - 'queue': linked and sendable;
- *  - 'hold': linked but not sendable now, and no Telegram to fall back on;
- *  - 'none': nowhere to send.
+ *  - never linked: Telegram as before ('telegram' or 'none');
+ *  - linked: WhatsApp only. The sheikh asked to drop Telegram once WhatsApp
+ *    works (2026-12-20): 'queue' when the number is sendable, 'hold' while it
+ *    is down or paused (sent after relink), 'none' for a guardian with no phone.
  */
 export function routeFor(number, { hasPhone, hasTelegram }) {
   const linked = Boolean(number && number.linked_at)
   if (!linked) return hasTelegram ? 'telegram' : 'none'
-  if (!hasPhone) return hasTelegram ? 'telegram' : 'none'
+  if (!hasPhone) return 'none'
   const sendable = number.status === 'connected' && !number.paused
-  if (sendable) return 'queue'
-  return hasTelegram ? 'telegram' : 'hold'
+  return sendable ? 'queue' : 'hold'
 }
 
 /** A Libyan mobile is +2189XXXXXXXX; anything else needs 8 to 15 digits and a country code. */

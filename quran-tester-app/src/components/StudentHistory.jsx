@@ -8,6 +8,7 @@ import SessionCard from './ui/SessionCard.jsx'
 import StudentHubHeader, { computeStudentStats } from './ui/StudentHubHeader.jsx'
 import { confirmDialog } from './ui/ConfirmDialog.jsx'
 import Toast from './ui/Toast.jsx'
+import { chanName } from '../lib/guardianUi.js'
 
 const FILTERS = [
   { id: 'all', label: 'الكل' },
@@ -63,7 +64,7 @@ export default function StudentHistory({ student, thumuns = [], onBack, onTest, 
   async function sendResultToGuardian(session) {
     const ok = await confirmDialog(
       'إرسال النتيجة لولي الأمر',
-      `إرسال نتيجة اختبار ${student.name} عبر Telegram؟\n\nسيتم إرسال نفس رسالة النتيجة التلقائية لهذه المحاولة.`
+      `إرسال نتيجة اختبار ${student.name} عبر ${chanName()}؟\n\nسيتم إرسال نفس رسالة النتيجة التلقائية لهذه المحاولة.`
     )
     if (!ok) return
     setNotifySessionId(session.id)

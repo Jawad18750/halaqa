@@ -16,10 +16,11 @@ test('routeFor: linked and connected queues every guardian with a phone (no opt-
   assert.equal(routeFor(connected, { hasPhone: true, hasTelegram: true }), 'queue')
 })
 
-test('routeFor: linked but down holds, or falls back to Telegram', () => {
+test('routeFor: linked means WhatsApp only; down or paused holds, never Telegram', () => {
   const down = { ...connected, status: 'disconnected' }
   assert.equal(routeFor(down, { hasPhone: true, hasTelegram: false }), 'hold')
-  assert.equal(routeFor(down, { hasPhone: true, hasTelegram: true }), 'telegram')
+  assert.equal(routeFor(down, { hasPhone: true, hasTelegram: true }), 'hold')
+  assert.equal(routeFor(connected, { hasPhone: false, hasTelegram: true }), 'none')
   assert.equal(routeFor({ ...connected, paused: true }, { hasPhone: true, hasTelegram: false }), 'hold')
   assert.equal(routeFor({ ...connected, status: 'pending' }, { hasPhone: true, hasTelegram: false }), 'hold')
 })

@@ -28,7 +28,6 @@ import {
   gapMs, typingMs, restAfter, randInt, underCaps, pairErrorCode,
   MAX_ATTEMPTS, retryDelayMs, HELD_MAX_MS,
 } from './waPace.js'
-import { sendMessage as sendTelegram, isTelegramConfigured } from './telegramBot.js'
 
 const PAIR_LIFE_MS = 160 * 1000
 const PAIR_MARGIN_MS = 12 * 1000
@@ -46,6 +45,12 @@ const RECHECK_WA_MS = 30 * 24 * 60 * 60 * 1000
 let sleep = (ms) => new Promise(r => setTimeout(r, ms))
 let rnd = Math.random
 let bridge = null
+
+/* Linking milestones, for diagnosing a link that did not take. Never a code or a token; the number masked. */
+const mask = (phone) => (phone ? `…${String(phone).slice(-4)}` : '?')
+function note(userId, what, extra = '') {
+  console.log(`[wa] ${new Date().toISOString()} user=${String(userId).slice(0, 8)} ${what}${extra ? ` ${extra}` : ''}`)
+}
 
 function coded(code, detail) {
   return Object.assign(new Error(detail || code), { waCode: code, status: 400 })
@@ -175,10 +180,33 @@ async function markConnected(userId, number, phone) {
     [userId, phone || null, Boolean(firstTime)]
   )
   pairings.delete(userId)
+  note(userId, 'linked', `phone=${mask(phone || number.phone)}${firstTime ? ' first' : ''}`)
   if (!number.paused) await resume(userId)
+  /* The sheikh saw nothing after linking and was not sure it worked (2026-12-20): tell him, in his own chat. */
+  if (number.status === 'pending' && (phone || number.phone)) await confirmToSheikh(userId, phone || number.phone)
+}
+
+export const LINKED_TEXT = [
+  '✅ تم ربط رقمك بتطبيق «حلقة».',
+  'من الآن تصل نتائج الامتحانات وصحائف التقييم لأولياء الأمور على واتساب من رقمك، ولا يحتاجون إلى أي خطوة.',
+  'هذه رسالة تأكيد فقط.',
+].join('\n')
+
+async function confirmToSheikh(userId, phone) {
+  try {
+    const { rows } = await pool.query(
+      `insert into notification_log(user_id, channel, status, message_preview, message_body, notification_type, recipient_label)
+       values ($1, 'whatsapp', 'queued', $2, $3, 'wa_linked', 'إلى الشيخ') returning id`,
+      [userId, LINKED_TEXT.slice(0, 120), LINKED_TEXT]
+    )
+    await enqueue({ userId, toPhone: phone, body: LINKED_TEXT, notificationType: 'wa_linked', logId: rows[0].id })
+  } catch (e) {
+    console.error('[wa] confirm to sheikh', e.message)
+  }
 }
 
 async function markDisconnected(userId, number, why) {
+  note(userId, 'disconnected', `reason=${why}`)
   await pool.query(
     `update wa_numbers set status='disconnected', disconnected_at=coalesce(disconnected_at, now()),
        down_reason=$2, pending_since=null, updated_at=now() where user_id=$1`,
@@ -214,6 +242,7 @@ export async function check(userId, known) {
   }
   if (number.status === 'pending') {
     if (number.pending_since && Date.now() - Date.parse(number.pending_since) > PENDING_MAX_MS) {
+      note(userId, 'pairing expired (15 min, code never accepted)')
       pairings.delete(userId)
       await b.disconnect(number.bridge_token).catch(() => {})
       if (number.linked_at) await markDisconnected(userId, number, 'pairing_expired')
@@ -331,6 +360,7 @@ async function issue(userId, token, { phone, round = 0, freshMs = PAIR_FRESH_MS 
   const code = sess.reused && p?.code && p.phone === phone ? p.code : await askCode(token, phone)
   const next = { phone, code, sessionAt: sess.sessionAt, round, expired: false }
   pairings.set(userId, next)
+  note(userId, 'code issued', `phone=${mask(phone)} round=${round} socket=${sess.reused ? 'reused' : 'new'}`)
   return next
 }
 
@@ -365,7 +395,7 @@ async function livePairing(userId, number) {
           renewing.set(userId,
             issue(userId, number.bridge_token, { phone: p.phone, round: p.round + 1, freshMs: 0 })
               .catch(e => {
-                console.error('[wa] renew', userId, e.waCode || e.message)
+                note(userId, 'renew failed', e.waCode || e.message)
                 const cur = pairings.get(userId)
                 if (cur) cur.expired = true
               })
@@ -384,6 +414,7 @@ async function livePairing(userId, number) {
 export async function link(userId, { phone }) {
   const b = getBridge()
   if (!b) throw Object.assign(new Error('واتساب غير مفعّل على الخادم'), { status: 503, waCode: 'not_configured' })
+  note(userId, 'link start', `phone=${mask(phone)}`)
   let number = await ensureUser(userId)
   let s
   try {
@@ -409,6 +440,7 @@ export async function link(userId, { phone }) {
   try {
     p = await issue(userId, number.bridge_token, { phone })
   } catch (e) {
+    note(userId, 'link failed', e.waCode || e.message)
     pairings.delete(userId)
     if (number.linked_at) await patchNumber(userId, { status: 'disconnected', disconnected_at: number.disconnected_at || new Date(), pending_since: null })
     else await patchNumber(userId, { status: 'unlinked', pending_since: null })
@@ -451,6 +483,7 @@ export async function newCode(userId) {
 export async function cancelLink(userId) {
   const number = await getNumber(userId)
   if (number?.status !== 'pending') return publicNumber(userId)
+  note(userId, 'pairing cancelled by the sheikh')
   pairings.delete(userId)
   await getBridge()?.disconnect(number.bridge_token).catch(() => {})
   if (number.linked_at) await markDisconnected(userId, number, 'pairing_cancelled')
@@ -561,16 +594,6 @@ async function guardianOnWhatsApp(token, row) {
   }
 }
 
-/** The guardian's Telegram, when he has one and has not stopped it. */
-async function telegramOf(guardianId) {
-  if (!guardianId || !isTelegramConfigured()) return null
-  const { rows } = await pool.query(
-    `select telegram_chat_id from guardian_telegram where guardian_id=$1 and coalesce(opt_out,false)=false`,
-    [guardianId]
-  )
-  return rows[0]?.telegram_chat_id || null
-}
-
 async function finish(row, fields, logFields) {
   const keys = Object.keys(fields)
   const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ')
@@ -591,18 +614,7 @@ async function sendOne(number, row) {
 
   try {
     if (!(await guardianOnWhatsApp(token, row))) {
-      const chat = await telegramOf(row.guardian_id)
-      if (chat) {
-        try {
-          await sendTelegram(chat, row.body)
-          await finish(row, { status: 'sent', sent_at: new Date(), error: 'ليس على واتساب، أُرسلت عبر Telegram' },
-            { status: 'sent', channel: 'telegram', error_detail: 'الرقم ليس على واتساب، فأُرسلت عبر Telegram' })
-          return { sent: true, via: 'telegram' }
-        } catch (e) {
-          await finish(row, { status: 'failed', error: e.message }, { status: 'failed', channel: 'telegram', error_detail: e.message })
-          return { failed: true }
-        }
-      }
+      /* WhatsApp only once linked (the sheikh, 2026-12-20): no Telegram fallback. */
       await finish(row, { status: 'failed', error: 'not_on_whatsapp' },
         { status: 'failed', error_detail: 'هذا الرقم غير مسجّل في واتساب. تأكد من رقم ولي الأمر.' })
       return { failed: true }
