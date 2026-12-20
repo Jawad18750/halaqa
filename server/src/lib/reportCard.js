@@ -300,33 +300,29 @@ const num = (n) => (n === null || n === undefined || n === '' ? '—' : String(n
  * The WhatsApp text. `overrides` are the sheikh's edits ({ athman, level, note }).
  * Plain text: WhatsApp shows *bold* as bold.
  */
+/* Owner/sheikh (2026-12-20): «مختصرة على ما طلبته وبدون مقدمات طويلة». */
+const shortPeriod = (label) => (/\(([^)]+)\)$/.exec(String(label)) || [])[1] || String(label).replace(/^شهر /, '')
+const shortLevel = (level) => String(level || '—').replace(/\s*\([^)]*\)\s*$/, '').replace(' — ', '، ')
+
 export function buildReportCardMessage(card, period, { sheikh_name, masjid_name } = {}, overrides = {}) {
   const athman = overrides.athman !== undefined && overrides.athman !== null && overrides.athman !== '' ? overrides.athman : card.athman
   const level = String(overrides.level ?? '').trim() || card.level || '—'
   const note = String(overrides.note ?? '').trim()
   const grade = GRADES.includes(overrides.grade) ? overrides.grade : ''
   const lines = [
-    `📋 *صحيفة تقييم الطالب: ${card.student.name}*`,
-    `🗓️ الفترة: ${period.label}`,
-    '',
-    '📖 *الحفظ*',
-    `• عدد الأثمان المحفوظة: ${num(athman)}`,
-    `• مستوى الحفظ الحالي: ${level}`,
-    '',
-    `📝 *الامتحانات الأسبوعية: ${card.exams.weeks}*`,
-    `• ناجح دور أول: ${card.exams.first}`,
-    `• ناجح دور ثانٍ: ${card.exams.second}`,
-    `• راسب: ${card.exams.failed}`,
-    '',
-    '🕌 *الحضور*',
-    `• أيام الحضور: ${card.attendance.present}`,
-    `• أيام الغياب: ${card.attendance.absent}`,
+    `*صحيفة تقييم: ${card.student.name}*`,
+    `الفترة الزمنية: ${shortPeriod(period.label)}`,
+    `عدد الأثمان المحفوظة: ${num(athman)}`,
+    `مستوى الحفظ الحالي: ${shortLevel(level)}`,
+    `عدد الامتحانات الأسبوعية: ${card.exams.weeks}`,
+    `ناجح دور أول: ${card.exams.first}`,
+    `ناجح دور ثانٍ: ${card.exams.second}`,
+    `راسب: ${card.exams.failed}`,
+    `عدد أيام الحضور: ${card.attendance.present}`,
+    `عدد أيام الغياب: ${card.attendance.absent}`,
   ]
-  if (grade) lines.push('', `🏅 *التقدير العام: ${grade}*`)
-  if (note) lines.push('', `✍️ ملاحظة الشيخ: ${note}`)
-  const footer = []
-  if (masjid_name) footer.push(`🕌 ${masjid_name}`)
-  if (sheikh_name) footer.push(`بإشراف الشيخ ${sheikh_name}`)
-  if (footer.length) lines.push('', ...footer)
+  if (grade) lines.push(`التقدير: ${grade}`)
+  if (note) lines.push(`ملاحظة: ${note}`)
+  if (sheikh_name) lines.push('', `الشيخ ${sheikh_name}`)
   return lines.join('\n')
 }

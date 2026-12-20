@@ -5,34 +5,30 @@
  */
 const num = (n) => (n === null || n === undefined || n === '' ? '—' : String(n))
 
+/* Owner/sheikh (2026-12-20): «مختصرة على ما طلبته وبدون مقدمات طويلة». */
+const shortPeriod = (label) => (/\(([^)]+)\)$/.exec(String(label)) || [])[1] || String(label).replace(/^شهر /, '')
+const shortLevel = (level) => String(level || '—').replace(/\s*\([^)]*\)\s*$/, '').replace(' — ', '، ')
+
 export function reportCardText(card, period, { sheikhName, masjidName } = {}, edits = {}) {
   const athman = edits.athman !== undefined && edits.athman !== null && edits.athman !== '' ? edits.athman : card.athman
   const level = String(edits.level ?? '').trim() || card.level || '—'
   const note = String(edits.note ?? '').trim()
   const grade = GRADES.includes(edits.grade) ? edits.grade : ''
   const lines = [
-    `📋 *صحيفة تقييم الطالب: ${card.student.name}*`,
-    `🗓️ الفترة: ${period.label}`,
-    '',
-    '📖 *الحفظ*',
-    `• عدد الأثمان المحفوظة: ${num(athman)}`,
-    `• مستوى الحفظ الحالي: ${level}`,
-    '',
-    `📝 *الامتحانات الأسبوعية: ${card.exams.weeks}*`,
-    `• ناجح دور أول: ${card.exams.first}`,
-    `• ناجح دور ثانٍ: ${card.exams.second}`,
-    `• راسب: ${card.exams.failed}`,
-    '',
-    '🕌 *الحضور*',
-    `• أيام الحضور: ${card.attendance.present}`,
-    `• أيام الغياب: ${card.attendance.absent}`,
+    `*صحيفة تقييم: ${card.student.name}*`,
+    `الفترة الزمنية: ${shortPeriod(period.label)}`,
+    `عدد الأثمان المحفوظة: ${num(athman)}`,
+    `مستوى الحفظ الحالي: ${shortLevel(level)}`,
+    `عدد الامتحانات الأسبوعية: ${card.exams.weeks}`,
+    `ناجح دور أول: ${card.exams.first}`,
+    `ناجح دور ثانٍ: ${card.exams.second}`,
+    `راسب: ${card.exams.failed}`,
+    `عدد أيام الحضور: ${card.attendance.present}`,
+    `عدد أيام الغياب: ${card.attendance.absent}`,
   ]
-  if (grade) lines.push('', `🏅 *التقدير العام: ${grade}*`)
-  if (note) lines.push('', `✍️ ملاحظة الشيخ: ${note}`)
-  const footer = []
-  if (masjidName) footer.push(`🕌 ${masjidName}`)
-  if (sheikhName) footer.push(`بإشراف الشيخ ${sheikhName}`)
-  if (footer.length) lines.push('', ...footer)
+  if (grade) lines.push(`التقدير: ${grade}`)
+  if (note) lines.push(`ملاحظة: ${note}`)
+  if (sheikhName) lines.push('', `الشيخ ${sheikhName}`)
   return lines.join('\n')
 }
 
