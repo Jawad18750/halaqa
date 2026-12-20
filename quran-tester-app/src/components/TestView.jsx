@@ -21,6 +21,7 @@ import MemorizationQuickPick from './ui/MemorizationQuickPick.jsx'
 import TestResultModal from './ui/TestResultModal.jsx'
 import { confirmDialog } from './ui/ConfirmDialog.jsx'
 import { pickNextThumun, resetPickDeck, consumeFromPickDeck } from '../lib/thumunPick.js'
+import { chanName } from '../lib/guardianUi.js'
 
 const MODES = [
   { id: 'naqza', label: 'النقزة' },
@@ -588,7 +589,7 @@ export default function TestView({
                 <span className="test-performance__notes-badge">اختياري</span>
               </span>
             </summary>
-            <p className="test-performance__notes-hint meta">تظهر في رسالة Telegram لولي الأمر فقط عند كتابتها</p>
+            <p className="test-performance__notes-hint meta">تظهر في رسالة {chanName()} لولي الأمر فقط عند كتابتها</p>
             <textarea
               className="input test-performance__notes-input"
               rows={3}

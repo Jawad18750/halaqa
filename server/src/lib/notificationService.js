@@ -770,7 +770,7 @@ export async function sendTodayResultsNotifications(userId, { studentIds = null,
  * marked for results, like a test result. `items` are { card, text }. A tap
  * repeated within 10 minutes sends nothing twice; a later resend goes out.
  */
-export async function sendReportCards({ userId, period, items }) {
+export async function sendReportCards({ userId, period, items, auto = false }) {
   const number = await numberFor(userId)
   const stats = { ...emptyStats(), noRecipient: 0, students: items.length }
   const batchId = randomUUID()
@@ -800,7 +800,10 @@ export async function sendReportCards({ userId, period, items }) {
         notificationType: 'report_card',
         studentId: card.student.id,
         batchId,
-        dedupeKey: `report_card:${card.student.id}:${period.from}:${period.to}:${r.guardian_id}:m${tapBucket()}`,
+        /* The Sunday run goes once per week whatever happens; a manual send may be repeated after 10 minutes. */
+        dedupeKey: auto
+          ? `report_card:auto:${card.student.id}:${period.from}:${period.to}:${r.guardian_id}`
+          : `report_card:${card.student.id}:${period.from}:${period.to}:${r.guardian_id}:m${tapBucket()}`,
       })
       count(stats, status)
     }

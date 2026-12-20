@@ -104,7 +104,9 @@ export default function GuardianCard({
   const toggleExpand = onToggleExpand || (() => setExpandedLocal(v => !v))
 
   const tg = telegramStatus(row)
-  const linked = row?.telegram_linked
+  const { waMode } = useMessageSettings()
+  /* WhatsApp mode: nothing to link or invite; the guardian is reached on his phone number. */
+  const linked = waMode ? isTelegramActive(row) : row?.telegram_linked
   const telegramActive = isTelegramActive(row)
   const students = row.students || []
   const studentCount = row.student_count || students.length || 0
@@ -356,7 +358,15 @@ export default function GuardianCard({
             )}
           </div>
 
-          {linked ? (
+          {waMode ? (
+            telegramActive && onSendMessage && (
+              <div className="guardian-card__profile-actions">
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSendMessage(row)}>
+                  <i className="fa-brands fa-whatsapp" aria-hidden /> رسالة
+                </button>
+              </div>
+            )
+          ) : linked ? (
             <div className="guardian-card__profile-actions">
               {telegramActive && onSendMessage && (
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSendMessage(row)}>
@@ -400,7 +410,15 @@ export default function GuardianCard({
         <NotifySwitch row={row} onToast={onToast} onRefresh={onRefresh} />
       )}
 
-      {variant === 'manage' && isExpanded && linked && (
+      {variant === 'manage' && isExpanded && waMode && telegramActive && onSendMessage && (
+        <div className="guardian-card__linked-actions">
+          <button type="button" className="btn btn--ghost btn--sm guardian-card__message-btn" onClick={() => onSendMessage(row)}>
+            <i className="fa-brands fa-whatsapp" /> رسالة
+          </button>
+        </div>
+      )}
+
+      {variant === 'manage' && isExpanded && !waMode && linked && (
         <div className="guardian-card__linked-wrap">
           <p className="guardian-card__linked-line meta">
             <i className="fa-brands fa-telegram" aria-hidden />
@@ -427,7 +445,7 @@ export default function GuardianCard({
         </div>
       )}
 
-      {variant === 'manage' && isExpanded && !linked && (
+      {variant === 'manage' && isExpanded && !waMode && !linked && (
         <div className="guardian-card__invites-wrap">
           <InviteButtons row={row} sending={sendingId} onSend={sendInvite} />
         </div>

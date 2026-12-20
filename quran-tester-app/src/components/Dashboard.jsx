@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react'
 import { sessions, students, guardians, notifications, attendance } from '../api'
 import { formatNaqza, toDateOnly } from '../lib/labels.js'
 import { guardianCoverageStats } from '../lib/guardianUi.js'
+import { useMessageSettings } from '../lib/MessageSettingsContext.jsx'
 import PageHeader from './ui/PageHeader.jsx'
 import DashboardWidget from './ui/DashboardWidget.jsx'
 import DashboardStudentRow from './ui/DashboardStudentRow.jsx'
@@ -19,6 +20,8 @@ const INITIAL_LIST_LIMIT = 3
 const RANK_TONES = ['gold', 'silver', 'bronze']
 
 export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onStudentsWithoutGuardian }) {
+  const { waMode } = useMessageSettings()
+  const chanIcon = waMode ? 'fa-brands fa-whatsapp' : 'fa-brands fa-telegram'
   const [week, setWeek] = useState(null)
   const [list, setList] = useState([])
   const [remaining, setRemaining] = useState(0)
@@ -225,8 +228,8 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
       id: 'guardians',
       label: 'أولياء الأمور',
       hint: guardianMetrics.needsInvite
-        ? `${guardianMetrics.needsInvite.toLocaleString('ar-EG-u-nu-latn')} بحاجة دعوة`
-        : `${guardianMetrics.linked.toLocaleString('ar-EG-u-nu-latn')} مربوط Telegram`,
+        ? `${guardianMetrics.needsInvite.toLocaleString('ar-EG-u-nu-latn')} ${waMode ? 'ليس على واتساب' : 'بحاجة دعوة'}`
+        : `${guardianMetrics.linked.toLocaleString('ar-EG-u-nu-latn')} ${waMode ? 'تصلهم الرسائل' : 'مربوط Telegram'}`,
       icon: 'fa-solid fa-user-group',
       tone: 'telegram',
       badge: guardianMetrics.needsInvite || null,
@@ -235,9 +238,9 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
     },
     {
       id: 'broadcast',
-      label: 'رسائل Telegram',
+      label: waMode ? 'رسائل لأولياء الأمور' : 'رسائل Telegram',
       hint: 'بث جماعي',
-      icon: 'fa-brands fa-telegram',
+      icon: chanIcon,
       tone: 'telegram-soft',
       onClick: () => onNavigate?.('broadcast'),
     },
@@ -294,11 +297,22 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
       tone: 'gold',
       onClick: () => onNavigate?.('leaderboard'),
     },
-  ], [list.length, guardianMetrics.needsInvite, guardianMetrics.linked, attendanceWeekRate, messageLogAttention, onNavigate, onAddStudent])
+  ], [list.length, guardianMetrics.needsInvite, guardianMetrics.linked, attendanceWeekRate, messageLogAttention, onNavigate, onAddStudent, waMode, chanIcon])
 
   const announcements = useMemo(() => {
     const items = []
-    if (guardianMetrics.needsInvite > 0) {
+    if (waMode && guardianMetrics.needsInvite > 0) {
+      items.push({
+        id: 'not-on-whatsapp',
+        tone: 'warn',
+        icon: 'fa-solid fa-phone-slash',
+        title: `${guardianMetrics.needsInvite} من أرقام أولياء الأمور ليست على واتساب`,
+        body: 'لن تصلهم الرسائل. صحّح أرقامهم من صفحة أولياء الأمور.',
+        action: 'guardians',
+        actionLabel: 'أولياء الأمور',
+      })
+    }
+    if (!waMode && guardianMetrics.needsInvite > 0) {
       items.push({
         id: 'invite-guardians',
         tone: 'warn',
@@ -315,12 +329,12 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
         tone: 'info',
         icon: 'fa-solid fa-user-shield',
         title: `${guardianMetrics.studentsWithoutGuardian} طالب دون ولي أمر مسجّل`,
-        body: 'افتح ملف كل طالب وأضف بيانات ولي الأمر لتفعيل متابعة النتائج والإشعارات عبر Telegram.',
+        body: `افتح ملف كل طالب وأضف بيانات ولي الأمر لتفعيل متابعة النتائج والإشعارات عبر ${waMode ? 'واتساب' : 'Telegram'}.`,
         action: 'studentsWithoutGuardian',
         actionLabel: 'عرض الطلاب وإكمال البيانات',
       })
     }
-    items.push({
+    if (!waMode) items.push({
       id: 'feature-telegram',
       tone: 'telegram',
       icon: 'fa-solid fa-bell',
@@ -330,7 +344,7 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
       actionLabel: 'تعرّف على الميزة',
     })
     return items
-  }, [guardianMetrics])
+  }, [guardianMetrics, waMode])
 
   function handleAnnouncementAction(action) {
     if (action === 'studentsWithoutGuardian') onStudentsWithoutGuardian?.()
@@ -573,7 +587,7 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
         </DashboardWidget>
 
         <DashboardWidget
-          title="أولياء الأمور و Telegram"
+          title={waMode ? 'أولياء الأمور وواتساب' : 'أولياء الأمور و Telegram'}
           icon="fa-user-group"
           variant="default"
           badge={guardianMetrics.needsInvite || null}
@@ -592,11 +606,11 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
               </div>
               <div className={`dash-guardians__stat ${guardianMetrics.linked > 0 ? 'dash-guardians__stat--ok' : ''}`}>
                 <span className="dash-guardians__stat-value">{guardianMetrics.linked.toLocaleString('ar-EG-u-nu-latn')}</span>
-                <span className="dash-guardians__stat-label">مربوط Telegram</span>
+                <span className="dash-guardians__stat-label">{waMode ? 'تصلهم الرسائل' : 'مربوط Telegram'}</span>
               </div>
               <div className={`dash-guardians__stat ${guardianMetrics.needsInvite > 0 ? 'dash-guardians__stat--warn' : ''}`}>
                 <span className="dash-guardians__stat-value">{guardianMetrics.needsInvite.toLocaleString('ar-EG-u-nu-latn')}</span>
-                <span className="dash-guardians__stat-label">بحاجة دعوة</span>
+                <span className="dash-guardians__stat-label">{waMode ? 'ليس على واتساب' : 'بحاجة دعوة'}</span>
               </div>
               {guardianMetrics.studentsWithoutGuardian > 0 && (
                 <div className="dash-guardians__stat dash-guardians__stat--info">
@@ -610,7 +624,7 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
               <div className="dash-guardians__recent">
                 {[...telegramLinkActivity.slice(0, 1), ...recentSentMessages.slice(0, 2)].map(entry => (
                   <div key={entry.id} className="dash-guardians__recent-item">
-                    <i className={`fa-brands fa-telegram`} aria-hidden />
+                    <i className={entry.channel === 'whatsapp' ? 'fa-brands fa-whatsapp' : 'fa-brands fa-telegram'} aria-hidden />
                     <span>
                       {entry.student_name ? `${entry.student_name} · ` : ''}
                       {entry.message_preview || entry.message_body || '—'}
@@ -625,7 +639,7 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
                 <i className="fa-solid fa-paper-plane" />
                 إرسال نتائج اليوم
               </button>
-              {guardianMetrics.needsInvite > 0 ? (
+              {!waMode && guardianMetrics.needsInvite > 0 ? (
                 <button type="button" className="btn btn--ghost dash-guardians__action" onClick={() => onNavigate?.('guardians')}>
                   <i className="fa-brands fa-telegram" />
                   دعوات ({guardianMetrics.needsInvite.toLocaleString('ar-EG-u-nu-latn')})
@@ -637,7 +651,7 @@ export default function Dashboard({ onNavigate, onOpenStudent, onAddStudent, onS
                 </button>
               )}
               <button type="button" className="btn btn--ghost dash-guardians__action" onClick={() => onNavigate?.('broadcast')}>
-                <i className="fa-brands fa-telegram" />
+                <i className={chanIcon} />
                 بث جماعي
               </button>
               {guardianMetrics.studentsWithoutGuardian > 0 && (

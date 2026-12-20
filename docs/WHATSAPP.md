@@ -24,6 +24,14 @@ every send point ──> deliver() ──> wa_outbox (Postgres) ──> worker i
   page turns to «تم الربط» by itself. WhatsApp's own "enter code" notification
   is unreliable (it didn't come in our real test), so the guide doesn't depend
   on it. A code lasts about 2.5 minutes and renews itself 3 times.
+- **Telegram off once WhatsApp is linked** (the sheikh, 20 Dec 2026): an account
+  that has linked WhatsApp never uses Telegram again: no Telegram sending or
+  fallback, and the screens drop «مربوط / غير مربوط», invites and Telegram
+  wording (guardians show «واتساب ✓», «ليس على واتساب» or «الرسائل موقوفة»).
+  Accounts that never linked keep Telegram exactly as before. The table below
+  is the original routing; the «Telegram (fallback)» rows no longer apply.
+- **After linking**, a short confirmation («تم ربط رقمك بتطبيق حلقة…») goes to the
+  sheikh's own number, so he sees it worked.
 - **Routing** (`waPace.routeFor`), per guardian:
   | Sheikh's number | Guardian | Goes |
   |---|---|---|
@@ -55,6 +63,22 @@ every send point ──> deliver() ──> wa_outbox (Postgres) ──> worker i
   The dashboard shows «رقم واتساب غير متصل — N رسالة تنتظر» with a relink
   button. A socket that is down but still logged in gets 10 minutes to come
   back before it is marked disconnected.
+
+## Weekly report card (Sunday)
+
+`scripts/send-weekly-report-cards.mjs` (WEB-29): every Sunday 21:00 Tripoli, for
+accounts with WhatsApp linked, the صحيفة تقييم of the last 7 days (Monday →
+Sunday: this week's exam with both rounds settled, the week's attendance) goes
+to each student's guardians, only for students tested or present that week,
+once per week and guardian (dedupe key `report_card:auto:…`). Those accounts no
+longer get the Saturday attendance message (`send-weekly-attendance.mjs` skips
+them). Monthly and custom sheets stay manual («صحائف التقييم»).
+
+Cron (VPS in UTC; Tripoli UTC+2, no DST):
+```
+0 19 * * 0 cd /home/deploy/halaqa_src_current/server && /usr/bin/node scripts/send-weekly-report-cards.mjs >> /var/log/halaqa-report-weekly.log 2>&1
+```
+Dry run: `node scripts/send-weekly-report-cards.mjs --dry-run --to=YYYY-MM-DD`.
 
 ## Privacy
 

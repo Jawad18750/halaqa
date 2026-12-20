@@ -97,6 +97,10 @@ await step('link by code: pending, a code, then connected', async () => {
   assert.equal(s.status, 'connected')
   assert.equal(s.phone, '+218910000999')
   assert.equal(s.everLinked, true)
+  const conf = (await outbox()).filter(r => r.notification_type === 'wa_linked')
+  assert.equal(conf.length, 1)
+  assert.equal(conf[0].to_phone, '+218910000999')
+  await pool.query(`delete from wa_outbox where user_id=$1 and notification_type='wa_linked'`, [userId])
 })
 
 await step('the status never shows the bridge token', async () => {
@@ -118,14 +122,15 @@ await step('a double tap within 10 minutes sends nothing twice', async () => {
   assert.equal((await outbox()).length, 3)
 })
 
-await step('drain: sent from the sheikh\'s number; not-on-WhatsApp falls back to Telegram; failures retry', async () => {
+await step('drain: sent from the sheikh\'s number; not on WhatsApp fails clearly (no Telegram); failures retry', async () => {
   await drainAll()
   const rows = await outbox()
   const byG = Object.fromEntries(rows.map(r => [r.guardian_id, r]))
   assert.equal(byG[gA].status, 'sent')
   assert.equal(byG[gA].from_phone, '+218910000999')
-  assert.equal(byG[gB].status, 'sent')
-  assert.equal(byG[gB].channel, 'telegram')
+  assert.equal(byG[gB].status, 'failed')
+  assert.equal(byG[gB].channel, 'whatsapp')
+  assert.equal(byG[gB].error, 'not_on_whatsapp')
   assert.equal(byG[gC].status, 'queued')         // retry scheduled
   assert.equal(byG[gC].attempts, 1)
   assert.equal(bridge.sent.length, 1)
@@ -159,10 +164,10 @@ await step('the number drops: the queue holds, nothing is lost', async () => {
   assert.equal(row.log_status, 'held')
 })
 
-await step('while down: new notices are held (Telegram guardians get Telegram)', async () => {
+await step('while down: new notices are held for everyone, Telegram included (WhatsApp only once linked)', async () => {
   const stats = await ns.broadcastMessage({ userId, message: 'غدًا عطلة', targetType: 'all' })
-  assert.equal(stats.stats.held, 2)    // gA, gC
-  assert.equal(stats.stats.sent, 1)    // gB on Telegram
+  assert.equal(stats.stats.held, 3)
+  assert.equal(stats.stats.sent, 0)
 })
 
 await step('relink: held notices go out', async () => {

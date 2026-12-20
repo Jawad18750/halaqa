@@ -22,7 +22,7 @@ import QRPrint from './components/QRPrint'
 import AttendanceOverview from './components/AttendanceOverview'
 import MessageLog from './components/MessageLog'
 import TodayResults from './components/TodayResults'
-import { students as studentsApi } from './api'
+import { students as studentsApi, whatsapp as whatsappApi } from './api'
 import AppShell from './components/layout/AppShell'
 import { MessageSettingsProvider } from './lib/MessageSettingsContext.jsx'
 import { auth, getToken } from './api'
@@ -40,6 +40,8 @@ const WIDE_VIEWS = new Set(['dashboard', 'leaderboard', 'weekly', 'attendance', 
 
 export default function App() {
   const [user, setUser] = useState(null)
+  /* WhatsApp linked (now or before): guardians are reached on WhatsApp and Telegram leaves the screens. */
+  const [waMode, setWaMode] = useState(false)
   const [selectedStudent, setSelectedStudent] = useState(null)
   const [view, setView] = useState('dashboard')
   const [returnView, setReturnView] = useState(null)
@@ -65,6 +67,11 @@ export default function App() {
   useEffect(() => {
     if (getToken()) auth.me().then(({ user: u }) => setUser(u)).catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (!user?.id) { setWaMode(false); return }
+    whatsappApi.status().then(s => setWaMode(Boolean(s?.everLinked))).catch(() => {})
+  }, [user?.id])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -285,7 +292,7 @@ export default function App() {
           />
         )}
         {view === 'whatsapp' && (
-          <WhatsAppLink onBack={goDashboard} onOpenMessageLog={() => navigate('messageLog')} />
+          <WhatsAppLink onBack={goDashboard} onOpenMessageLog={() => navigate('messageLog')} onStatus={(st) => setWaMode(Boolean(st?.everLinked))} />
         )}
         {view === 'attendance' && (
           <Attendance onBack={goDashboard} onPrint={() => navigate('qrcodes')} />
@@ -336,7 +343,7 @@ export default function App() {
     : null
 
   return (
-    <MessageSettingsProvider user={user}>
+    <MessageSettingsProvider user={user} waMode={waMode}>
       <AppShell
       theme={theme}
       view={view}

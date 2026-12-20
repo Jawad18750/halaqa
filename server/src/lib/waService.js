@@ -28,7 +28,6 @@ import {
   gapMs, typingMs, restAfter, randInt, underCaps, pairErrorCode,
   MAX_ATTEMPTS, retryDelayMs, HELD_MAX_MS,
 } from './waPace.js'
-import { sendMessage as sendTelegram, isTelegramConfigured } from './telegramBot.js'
 
 const PAIR_LIFE_MS = 160 * 1000
 const PAIR_MARGIN_MS = 12 * 1000
@@ -183,6 +182,27 @@ async function markConnected(userId, number, phone) {
   pairings.delete(userId)
   note(userId, 'linked', `phone=${mask(phone || number.phone)}${firstTime ? ' first' : ''}`)
   if (!number.paused) await resume(userId)
+  /* The sheikh saw nothing after linking and was not sure it worked (2026-12-20): tell him, in his own chat. */
+  if (number.status === 'pending' && (phone || number.phone)) await confirmToSheikh(userId, phone || number.phone)
+}
+
+export const LINKED_TEXT = [
+  '✅ تم ربط رقمك بتطبيق «حلقة».',
+  'من الآن تصل نتائج الامتحانات وصحائف التقييم لأولياء الأمور على واتساب من رقمك، ولا يحتاجون إلى أي خطوة.',
+  'هذه رسالة تأكيد فقط.',
+].join('\n')
+
+async function confirmToSheikh(userId, phone) {
+  try {
+    const { rows } = await pool.query(
+      `insert into notification_log(user_id, channel, status, message_preview, message_body, notification_type, recipient_label)
+       values ($1, 'whatsapp', 'queued', $2, $3, 'wa_linked', 'إلى الشيخ') returning id`,
+      [userId, LINKED_TEXT.slice(0, 120), LINKED_TEXT]
+    )
+    await enqueue({ userId, toPhone: phone, body: LINKED_TEXT, notificationType: 'wa_linked', logId: rows[0].id })
+  } catch (e) {
+    console.error('[wa] confirm to sheikh', e.message)
+  }
 }
 
 async function markDisconnected(userId, number, why) {
@@ -574,16 +594,6 @@ async function guardianOnWhatsApp(token, row) {
   }
 }
 
-/** The guardian's Telegram, when he has one and has not stopped it. */
-async function telegramOf(guardianId) {
-  if (!guardianId || !isTelegramConfigured()) return null
-  const { rows } = await pool.query(
-    `select telegram_chat_id from guardian_telegram where guardian_id=$1 and coalesce(opt_out,false)=false`,
-    [guardianId]
-  )
-  return rows[0]?.telegram_chat_id || null
-}
-
 async function finish(row, fields, logFields) {
   const keys = Object.keys(fields)
   const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ')
@@ -604,18 +614,7 @@ async function sendOne(number, row) {
 
   try {
     if (!(await guardianOnWhatsApp(token, row))) {
-      const chat = await telegramOf(row.guardian_id)
-      if (chat) {
-        try {
-          await sendTelegram(chat, row.body)
-          await finish(row, { status: 'sent', sent_at: new Date(), error: 'ليس على واتساب، أُرسلت عبر Telegram' },
-            { status: 'sent', channel: 'telegram', error_detail: 'الرقم ليس على واتساب، فأُرسلت عبر Telegram' })
-          return { sent: true, via: 'telegram' }
-        } catch (e) {
-          await finish(row, { status: 'failed', error: e.message }, { status: 'failed', channel: 'telegram', error_detail: e.message })
-          return { failed: true }
-        }
-      }
+      /* WhatsApp only once linked (the sheikh, 2026-12-20): no Telegram fallback. */
       await finish(row, { status: 'failed', error: 'not_on_whatsapp' },
         { status: 'failed', error_detail: 'هذا الرقم غير مسجّل في واتساب. تأكد من رقم ولي الأمر.' })
       return { failed: true }

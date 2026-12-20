@@ -22,6 +22,7 @@ import { confirmDialog } from './ui/ConfirmDialog.jsx'
 import Toast from './ui/Toast.jsx'
 import StudentMessageLogSection from './ui/StudentMessageLogSection.jsx'
 import { formatSessionNotifyResult } from '../lib/notificationLog.js'
+import { chanIcon, chanName } from '../lib/guardianUi.js'
 
 export default function StudentProfile({
   student,
@@ -223,7 +224,7 @@ export default function StudentProfile({
   async function sendResultToGuardian(session) {
     const ok = await confirmDialog(
       'إرسال النتيجة لولي الأمر',
-      `إرسال نتيجة اختبار ${student.name} عبر Telegram؟\n\nسيتم إرسال نفس رسالة النتيجة التلقائية لهذه المحاولة.`
+      `إرسال نتيجة اختبار ${student.name} عبر ${chanName()}؟\n\nسيتم إرسال نفس رسالة النتيجة التلقائية لهذه المحاولة.`
     )
     if (!ok) return
     setNotifySessionId(session.id)
@@ -367,7 +368,7 @@ export default function StudentProfile({
                             disabled={notifySessionId === r.id}
                             onClick={() => sendResultToGuardian(r)}
                           >
-                            <i className="fa-brands fa-telegram" aria-hidden />
+                            <i className={chanIcon()} aria-hidden />
                           </button>
                           <button
                             type="button"

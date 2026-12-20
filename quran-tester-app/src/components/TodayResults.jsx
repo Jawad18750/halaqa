@@ -4,6 +4,7 @@ import PageHeader from './ui/PageHeader.jsx'
 import Badge from './ui/Badge.jsx'
 import SectionCard from './ui/SectionCard.jsx'
 import EmptyState from './ui/EmptyState.jsx'
+import { chanIcon, isWhatsAppMode } from '../lib/guardianUi.js'
 
 function pad2(n) { return String(n).padStart(2, '0') }
 function localDateStr(d = new Date()) {
@@ -20,9 +21,11 @@ function formatDisplayDate(dateStr) {
 function resultIcon(stat) {
   if (!stat) return null
   if (stat.sent > 0) return { icon: 'fa-check-circle', tone: 'pass', label: 'أُرسل' }
+  if ((stat.queued || 0) + (stat.held || 0) > 0) return { icon: 'fa-clock', tone: 'pass', label: stat.held ? 'تنتظر الربط' : 'ستُرسل' }
+  if (stat.duplicate > 0) return { icon: 'fa-check-double', tone: 'pass', label: 'أُرسل قبل قليل' }
   if (stat.skippedNoRecipient) return { icon: 'fa-user-slash', tone: 'neutral', label: 'لا ولي' }
   if (stat.optOut > 0) return { icon: 'fa-bell-slash', tone: 'warn', label: 'موقوف' }
-  if (stat.noLink > 0) return { icon: 'fa-link-slash', tone: 'neutral', label: 'غير مربوط' }
+  if (stat.noLink > 0) return { icon: 'fa-link-slash', tone: 'neutral', label: isWhatsAppMode() ? 'لا وسيلة إرسال' : 'غير مربوط' }
   if (stat.failed > 0) return { icon: 'fa-circle-exclamation', tone: 'fail', label: 'فشل' }
   return null
 }
@@ -203,10 +206,16 @@ export default function TodayResults({ onBack }) {
                     <span>أُرسل: {sendResults.summary.sent}</span>
                   </div>
                 )}
+                {(sendResults.summary.queued || 0) + (sendResults.summary.held || 0) > 0 && (
+                  <div className="today-results__summary-item today-results__summary-item--pass">
+                    <i className="fa-brands fa-whatsapp" />
+                    <span>ستُرسل على واتساب: {(sendResults.summary.queued || 0) + (sendResults.summary.held || 0)}</span>
+                  </div>
+                )}
                 {sendResults.summary.noLink > 0 && (
                   <div className="today-results__summary-item">
                     <i className="fa-solid fa-link-slash" />
-                    <span>غير مربوط: {sendResults.summary.noLink}</span>
+                    <span>{isWhatsAppMode() ? 'لا وسيلة إرسال' : 'غير مربوط'}: {sendResults.summary.noLink}</span>
                   </div>
                 )}
                 {sendResults.summary.optOut > 0 && (
@@ -244,7 +253,7 @@ export default function TodayResults({ onBack }) {
               disabled={!selected.size || sending || Boolean(sendResults)}
               onClick={handleSend}
             >
-              <i className="fa-brands fa-telegram" aria-hidden />
+              <i className={chanIcon()} aria-hidden />
               {sending
                 ? 'جاري الإرسال…'
                 : sendResults

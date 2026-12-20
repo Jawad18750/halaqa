@@ -24,9 +24,17 @@ const STATUS_FILTERS = [
   { id: 'unlinked', label: 'غير مربوط' },
   { id: 'optout', label: 'غير مشترك' },
 ]
+/* WhatsApp mode: every guardian with a phone is reached; only a wrong number or the sheikh's switch stop it. */
+const WA_FILTERS = [
+  { id: 'all', label: 'الكل' },
+  { id: 'linked', label: 'تصله الرسائل' },
+  { id: 'unlinked', label: 'ليس على واتساب' },
+  { id: 'optout', label: 'موقوفة' },
+]
 
 export default function GuardiansManage({ onBack, onOpenStudent }) {
-  const { sheikhName, masjidName } = useMessageSettings()
+  const { sheikhName, masjidName, waMode } = useMessageSettings()
+  const filters = waMode ? WA_FILTERS : STATUS_FILTERS
   const [list, setList] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -151,8 +159,14 @@ export default function GuardiansManage({ onBack, onOpenStudent }) {
           phone: form.phone.trim(),
           notes: form.notes.trim() || null,
         })
-        setCreatedGuardian(guardian)
-        setSheetStep('invite')
+        if (waMode) {
+          /* No invite on WhatsApp: the guardian is reached on this number from now on. */
+          closeSheet()
+          setToast(`تمت إضافة ${guardian.name} — ستصله الرسائل على واتساب`)
+        } else {
+          setCreatedGuardian(guardian)
+          setSheetStep('invite')
+        }
         await load()
       }
     } catch (e) {
@@ -224,14 +238,23 @@ export default function GuardiansManage({ onBack, onOpenStudent }) {
 
   return (
     <div className={`guardians-page stack ${selectMode ? 'guardians-page--selecting' : ''}`}>
-      <PageHeader title="أولياء الأمور" subtitle="إدارة جهات الاتصال وربط Telegram" onBack={onBack} />
+      <PageHeader title="أولياء الأمور" subtitle={waMode ? 'تصلهم الرسائل على واتساب من رقمك' : 'إدارة جهات الاتصال وربط Telegram'} onBack={onBack} />
 
       {toast && <Toast message={toast} onDone={() => setToast('')} />}
 
       <div className="guardians-stats">
         <StatTile label="إجمالي" value={stats.total} icon="fa-solid fa-users" />
-        <StatTile label="مربوط" value={stats.linked} icon="fa-brands fa-telegram" tone="ok" />
-        <StatTile label="بحاجة دعوة" value={stats.needsInvite} icon="fa-solid fa-paper-plane" tone="warn" />
+        {waMode ? (
+          <>
+            <StatTile label="تصلهم الرسائل" value={stats.linked} icon="fa-brands fa-whatsapp" tone="ok" />
+            <StatTile label="ليس على واتساب" value={stats.needsInvite} icon="fa-solid fa-phone-slash" tone="warn" />
+          </>
+        ) : (
+          <>
+            <StatTile label="مربوط" value={stats.linked} icon="fa-brands fa-telegram" tone="ok" />
+            <StatTile label="بحاجة دعوة" value={stats.needsInvite} icon="fa-solid fa-paper-plane" tone="warn" />
+          </>
+        )}
       </div>
 
       <section className="guardians-toolbar students-toolbar" aria-label="بحث وتصفية أولياء الأمور">
@@ -257,7 +280,7 @@ export default function GuardiansManage({ onBack, onOpenStudent }) {
         </div>
 
         <div className="guardians-filter students-filter guardians-filter--scroll" role="tablist" aria-label="تصفية الحالة">
-          {STATUS_FILTERS.map(f => (
+          {filters.map(f => (
             <button
               key={f.id}
               type="button"
@@ -282,7 +305,7 @@ export default function GuardiansManage({ onBack, onOpenStudent }) {
                 <span className="guardians-toolbar__action-label">رسالة</span>
               </button>
             )}
-            {unlinkedList.length > 0 && (
+            {!waMode && unlinkedList.length > 0 && (
               <button type="button" className="btn btn--ghost btn--sm" onClick={openBulkInvite} title="دعوة جماعية">
                 <i className="fa-solid fa-share-from-square" aria-hidden />
                 <span className="guardians-toolbar__action-label">دعوة ({unlinkedList.length})</span>

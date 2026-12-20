@@ -16,13 +16,29 @@ export {
   inviteChannelToast,
 }
 
+/*
+ * WhatsApp mode: the account has linked its WhatsApp, so every guardian with a
+ * phone gets messages there and Telegram is out of the picture (the sheikh,
+ * 2026-12-20). Set once from App via MessageSettingsProvider.
+ */
+let waMode = false
+export function setWhatsAppMode(on) { waMode = Boolean(on) }
+export function isWhatsAppMode() { return waMode }
+
 export function telegramStatus(row) {
+  if (waMode) {
+    if (row?.notify_off) return { label: 'الرسائل موقوفة', className: 'guardian-badge--warn', filter: 'optout' }
+    if (row?.wa_exists === false) return { label: 'ليس على واتساب', className: 'guardian-badge--warn', filter: 'unlinked' }
+    return { label: 'واتساب ✓', className: 'guardian-badge--ok', filter: 'linked' }
+  }
   if (!row?.telegram_linked) return { label: 'غير مربوط', className: 'guardian-badge--muted', filter: 'unlinked' }
   if (row.telegram_opt_out) return { label: 'إشعارات متوقفة', className: 'guardian-badge--warn', filter: 'optout' }
   return { label: 'مربوط ✓', className: 'guardian-badge--ok', filter: 'linked' }
 }
 
+/** Whether this guardian receives the halaqa's messages now (WhatsApp mode: unless switched off or not on WhatsApp). */
 export function isTelegramActive(row) {
+  if (waMode) return !row?.notify_off && row?.wa_exists !== false
   return row?.telegram_linked && !row?.telegram_opt_out
 }
 
@@ -58,7 +74,9 @@ export function formatTelegramAccountLabel(row) {
   return 'حساب Telegram'
 }
 
+/** Telegram: not linked yet. WhatsApp mode: the number is not on WhatsApp (needs a correct number). */
 export function needsInvite(row) {
+  if (waMode) return row?.wa_exists === false
   return !isTelegramActive(row)
 }
 
@@ -138,8 +156,8 @@ export function filterGuardians(list, { query = '', status = 'all' } = {}) {
   const q = query.trim().toLowerCase()
   return (list || []).filter(row => {
     if (status === 'linked' && !isTelegramActive(row)) return false
-    if (status === 'unlinked' && row.telegram_linked) return false
-    if (status === 'optout' && !(row.telegram_linked && row.telegram_opt_out)) return false
+    if (status === 'unlinked' && (waMode ? row.wa_exists !== false : row.telegram_linked)) return false
+    if (status === 'optout' && !(waMode ? row.notify_off : row.telegram_linked && row.telegram_opt_out)) return false
     if (status === 'needs_invite' && !needsInvite(row)) return false
     if (!q) return true
     const studentHay = (row.students || []).map(s => `${s.name || ''} ${s.number || ''}`).join(' ')
@@ -235,3 +253,7 @@ export function loadSiblingGuardianTemplate() {
     return null
   }
 }
+
+/** The channel's name and icon, for wording shared by both modes. */
+export const chanName = () => (waMode ? 'واتساب' : 'Telegram')
+export const chanIcon = () => (waMode ? 'fa-brands fa-whatsapp' : 'fa-brands fa-telegram')

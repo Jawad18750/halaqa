@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { notifications } from '../../api'
 import { confirmDialog } from './ConfirmDialog.jsx'
-import { isTelegramActive, telegramStatus } from '../../lib/guardianUi.js'
+import { isTelegramActive, telegramStatus, chanName, chanIcon, isWhatsAppMode } from '../../lib/guardianUi.js'
 import { appendSignatureFooter, hasHalaqaSettings } from '../../lib/messageContext.js'
 import { useMessageSettings } from '../../lib/MessageSettingsContext.jsx'
 import SheetModalFrame from './SheetModalFrame.jsx'
@@ -9,7 +9,7 @@ import SheetModalFrame from './SheetModalFrame.jsx'
 export default function GuardianMessageSheet({
   open,
   guardians = [],
-  title = 'رسالة Telegram',
+  title,
   initialMessage = '',
   reportOptions = null,
   onClose,
@@ -48,14 +48,14 @@ export default function GuardianMessageSheet({
     const outgoing = composeOutgoingMessage()
     const ok = await confirmDialog(
       'إرسال رسالة',
-      `إرسال هذه الرسالة إلى ${linked.length} من أولياء الأمور المرتبطين عبر Telegram؟`
+      `إرسال هذه الرسالة إلى ${linked.length} من أولياء الأمور عبر ${chanName()}؟`
     )
     if (!ok) return
     setSending(true)
     setError('')
     try {
       const res = await notifications.sendToGuardians(outgoing, linked.map(g => g.id))
-      const sent = res.stats?.sent ?? 0
+      const sent = (res.stats?.sent ?? 0) + (res.stats?.queued ?? 0) + (res.stats?.held ?? 0)
       const failed = res.stats?.failed ?? 0
       if (sent === 0 && failed > 0) {
         onToast?.('تعذر إرسال الرسالة — تحقق من الربط')
@@ -76,12 +76,12 @@ export default function GuardianMessageSheet({
   return (
     <SheetModalFrame
       open={open}
-      ariaLabel={title}
+      ariaLabel={title || `رسالة ${chanName()}`}
       panelClassName="guardian-message-sheet"
       onBackdropClick={() => { if (!sending) onClose?.() }}
     >
       <div className="sheet-modal__handle" aria-hidden />
-      <h3 className="sheet-modal__title">{title}</h3>
+      <h3 className="sheet-modal__title">{title || `رسالة ${chanName()}`}</h3>
       <p className="meta guardian-message-sheet__hint">
         تُرسل مباشرة عبر البوت — لأولياء الأمور المرتبطين فقط ({linked.length}).
       </p>
@@ -91,7 +91,7 @@ export default function GuardianMessageSheet({
       <div className="guardian-message-sheet__recipients">
         {linked.map(g => (
           <span key={g.id} className="guardian-message-sheet__chip guardian-message-sheet__chip--ok">
-            <i className="fa-brands fa-telegram" aria-hidden />
+            <i className={chanIcon()} aria-hidden />
             {g.name}
           </span>
         ))}
@@ -107,7 +107,7 @@ export default function GuardianMessageSheet({
 
       {linked.length === 0 ? (
         <div className="guardian-message-sheet__empty">
-          <p className="meta">لا يوجد أولياء أمور مربوطون — أرسل دعوة Telegram أولاً.</p>
+          <p className="meta">{isWhatsAppMode() ? 'لا يوجد أولياء أمور تصلهم الرسائل.' : 'لا يوجد أولياء أمور مربوطون — أرسل دعوة Telegram أولاً.'}</p>
         </div>
       ) : (
         <form className="guardian-message-sheet__form" onSubmit={handleSend}>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useRef } from 'react'
 import { students, sessions, guardians, getApiUrl } from '../api'
 import { buildNaqzaLabels } from '../lib/labels.js'
 import { guardianCoverageStats, studentsMissingGuardian } from '../lib/guardianUi.js'
+import { useMessageSettings } from '../lib/MessageSettingsContext.jsx'
 import { confirmDialog } from './ui/ConfirmDialog.jsx'
 import EmptyState from './ui/EmptyState.jsx'
 import StudentListItem from './ui/StudentListItem.jsx'
@@ -14,6 +15,7 @@ const WEEK_FILTERS = [
 ]
 
 export default function Students({ onSelect, onProfile, onAddStudent, onNavigate, onPrintQr, listFocus, onListFocusConsumed }) {
+  const { waMode } = useMessageSettings()
   const [list, setList] = useState([])
   const [guardianList, setGuardianList] = useState([])
   const [testedIds, setTestedIds] = useState(new Set())
@@ -178,10 +180,10 @@ export default function Students({ onSelect, onProfile, onAddStudent, onNavigate
       )}
 
       {!loading && list.length > 0 && !guardianFocus && (
-        <section className="students-guardian-strip" aria-label="أولياء الأمور و Telegram">
+        <section className="students-guardian-strip" aria-label="إشعارات أولياء الأمور">
           <div className="students-guardian-strip__main">
             <span className="students-guardian-strip__icon" aria-hidden>
-              <i className="fa-brands fa-telegram" />
+              <i className={waMode ? 'fa-brands fa-whatsapp' : 'fa-brands fa-telegram'} />
             </span>
             <div className="students-guardian-strip__text">
               <strong>إشعارات أولياء الأمور</strong>
@@ -189,9 +191,13 @@ export default function Students({ onSelect, onProfile, onAddStudent, onNavigate
                 {guardianMetrics.studentsWithoutGuardian > 0
                   ? `${guardianMetrics.studentsWithoutGuardian} طالب بدون ولي أمر · `
                   : ''}
-                {guardianMetrics.needsInvite > 0
-                  ? `${guardianMetrics.needsInvite} ولي أمر بحاجة دعوة Telegram`
-                  : 'جميع أولياء الأمور المرتبطين جاهزون'}
+                {waMode
+                  ? (guardianMetrics.needsInvite > 0
+                    ? `${guardianMetrics.needsInvite} رقم ليس على واتساب`
+                    : 'تصل الرسائل لأولياء الأمور على واتساب')
+                  : guardianMetrics.needsInvite > 0
+                    ? `${guardianMetrics.needsInvite} ولي أمر بحاجة دعوة Telegram`
+                    : 'جميع أولياء الأمور المرتبطين جاهزون'}
               </p>
             </div>
           </div>
@@ -271,7 +277,7 @@ export default function Students({ onSelect, onProfile, onAddStudent, onNavigate
         <EmptyState
           title={guardianFocus ? 'لا طلاب بدون ولي أمر' : query.trim() || weekFilter !== 'all' ? 'لا نتائج' : 'لا يوجد طلاب'}
           subtitle={guardianFocus
-            ? 'جميع الطلاب لديهم ولي أمر مسجّل — يمكنك إرسال دعوات Telegram من صفحة أولياء الأمور.'
+            ? (waMode ? 'جميع الطلاب لديهم ولي أمر مسجّل.' : 'جميع الطلاب لديهم ولي أمر مسجّل — يمكنك إرسال دعوات Telegram من صفحة أولياء الأمور.')
             : query.trim() ? 'جرّب بحثاً مختلفاً' : weekFilter === 'pending' ? 'جميع الطلاب اُختبروا هذا الأسبوع' : undefined}
           action={guardianFocus ? (
             <button type="button" className="btn btn--primary btn--sm" onClick={() => onNavigate?.('guardians')}>

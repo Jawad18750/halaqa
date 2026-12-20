@@ -22,7 +22,8 @@ const TARGETS = [
 ]
 
 export default function Broadcast({ onBack, onOpenMessageLog }) {
-  const { sheikhName, masjidName } = useMessageSettings()
+  const { sheikhName, masjidName, waMode } = useMessageSettings()
+  const via = waMode ? 'واتساب' : 'Telegram'
   const [message, setMessage] = useState('')
   const [appendSignature, setAppendSignature] = useState(true)
   const [targetType, setTargetType] = useState('all')
@@ -125,13 +126,13 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
       return
     }
     if (estimatedRecipients === 0) {
-      setError('لا يوجد أولياء أمور مربوطون ضمن هذا الاختيار')
+      setError(waMode ? 'لا يوجد أولياء أمور تصلهم الرسائل ضمن هذا الاختيار' : 'لا يوجد أولياء أمور مربوطون ضمن هذا الاختيار')
       return
     }
 
     const ok = await confirmDialog(
       'إرسال رسالة إلى أولياء الأمور',
-      `سيتم إرسال هذه الرسالة إلى ${estimatedRecipients} من أولياء الأمور المرتبطين عبر Telegram. هل تريد المتابعة؟`
+      `سيتم إرسال هذه الرسالة إلى ${estimatedRecipients} من أولياء الأمور عبر ${via}. هل تريد المتابعة؟`
     )
     if (!ok) return
 
@@ -151,9 +152,11 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
         ids
       )
       setResult(res)
-      const sent = res.stats?.sent ?? 0
+      const sent = (res.stats?.sent ?? 0) + (res.stats?.queued ?? 0) + (res.stats?.held ?? 0)
       const failed = res.stats?.failed ?? 0
-      if (sent === 0 && failed > 0) {
+      if (waMode && sent > 0 && !failed) {
+        setToast(`ستُرسل إلى ${sent} من أولياء الأمور على واتساب خلال دقائق`)
+      } else if (sent === 0 && failed > 0) {
         setToast('تعذر إرسال الرسالة — تحقق من الربط')
       } else if (failed > 0) {
         setToast(`تم الإرسال إلى ${sent} — فشل ${failed}`)
@@ -214,12 +217,12 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
 
   return (
     <div className="stack broadcast-page">
-      <PageHeader title="رسائل Telegram" subtitle="إرسال إعلانات أو رسائل مخصصة" onBack={onBack} />
+      <PageHeader title={waMode ? 'رسائل لأولياء الأمور' : 'رسائل Telegram'} subtitle="إرسال إعلانات أو رسائل مخصصة" onBack={onBack} />
       {toast && <Toast message={toast} onDone={() => setToast('')} />}
 
       <section className="broadcast-panel">
         <h2 className="broadcast-panel__title">
-          <i className="fa-brands fa-telegram" aria-hidden />
+          <i className={waMode ? 'fa-brands fa-whatsapp' : 'fa-brands fa-telegram'} aria-hidden />
           رسالة جديدة
         </h2>
 
@@ -249,7 +252,7 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
           )}
 
           <p className="meta broadcast-form__recipients">
-            المستلمون المتوقعون: {estimatedRecipients} من أولياء الأمور المرتبطين عبر Telegram
+            المستلمون المتوقعون: {estimatedRecipients} من أولياء الأمور عبر {via}
           </p>
 
           <div className="field">
@@ -316,7 +319,7 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
                       </li>
                     ))}
                   </ul>
-                  <p className="field__hint">يُرسل لأولياء هؤلاء الطلاب المرتبطين على Telegram.</p>
+                  <p className="field__hint">يُرسل لأولياء أمور هؤلاء الطلاب عبر {via}.</p>
                 </div>
               )}
 
@@ -393,7 +396,7 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
           {targetType === 'guardians' && (
             <div className="broadcast-guardian-pick">
               <div className="broadcast-guardian-pick__head">
-                <span className="field__label">اختر أولياء مربوطين</span>
+                <span className="field__label">{waMode ? 'اختر أولياء الأمور' : 'اختر أولياء مربوطين'}</span>
                 <button type="button" className="btn btn--ghost btn--sm" onClick={selectAllGuardians}>
                   تحديد الكل ({filteredGuardians.length})
                 </button>
@@ -409,7 +412,7 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
                 />
               </div>
               {linkedGuardians.length === 0 ? (
-                <p className="meta broadcast-guardian-pick__empty">لا يوجد أولياء مربوطون — اربط Telegram من صفحة أولياء الأمور.</p>
+                <p className="meta broadcast-guardian-pick__empty">{waMode ? 'لا يوجد أولياء أمور تصلهم الرسائل.' : 'لا يوجد أولياء مربوطون — اربط Telegram من صفحة أولياء الأمور.'}</p>
               ) : (
                 <div className="broadcast-guardian-pick__list">
                   {filteredGuardians.map(g => (
@@ -429,7 +432,7 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
               )}
               {guardianList.some(g => !isTelegramActive(g)) && (
                 <p className="field__hint">
-                  {guardianList.filter(g => !isTelegramActive(g)).length} ولي أمر غير مربوط — لن يُرسل إليهم.
+                  {guardianList.filter(g => !isTelegramActive(g)).length} {waMode ? 'ولي أمر لا تصله الرسائل (ليس على واتساب أو موقوفة)' : 'ولي أمر غير مربوط'} — لن يُرسل إليهم.
                 </p>
               )}
             </div>
@@ -451,9 +454,9 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
 
         {result?.stats && (
           <div className="broadcast-stats">
-            <StatTile label="تم الإرسال" value={result.stats.sent ?? 0} tone="ok" />
+            <StatTile label={waMode ? 'ستُرسل' : 'تم الإرسال'} value={(result.stats.sent ?? 0) + (result.stats.queued ?? 0) + (result.stats.held ?? 0)} tone="ok" />
             <StatTile label="فشل" value={result.stats.failed ?? 0} tone="warn" />
-            <StatTile label="غير مربوط" value={result.stats.noLink ?? 0} />
+            <StatTile label={waMode ? 'بلا رقم' : 'غير مربوط'} value={result.stats.noLink ?? 0} />
             <StatTile label="غير مشترك" value={result.stats.optOut ?? 0} />
           </div>
         )}
@@ -515,7 +518,7 @@ export default function Broadcast({ onBack, onOpenMessageLog }) {
             style={{ marginBottom: 8 }}
             onClick={() => onOpenMessageLog({ broadcastId: result.broadcastId, type: 'broadcast' })}
           >
-            <i className="fa-brands fa-telegram" /> عرض رسالة هذا الإرسال
+            <i className={waMode ? 'fa-brands fa-whatsapp' : 'fa-brands fa-telegram'} /> عرض رسالة هذا الإرسال
           </button>
         )}
         <button

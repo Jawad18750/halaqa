@@ -4,6 +4,7 @@ export const NOTIFICATION_TYPE_LABELS = {
   broadcast: 'رسالة يدوية',
   attendance_overview_report: 'تقرير لي',
   report_card: 'صحيفة تقييم',
+  wa_linked: 'تأكيد ربط واتساب',
   telegram_linked: 'ربط Telegram',
 }
 
@@ -13,6 +14,7 @@ export const NOTIFICATION_TYPE_ICONS = {
   broadcast: 'fa-paper-plane',
   attendance_overview_report: 'fa-chart-column',
   report_card: 'fa-file-lines',
+  wa_linked: 'fa-link',
   telegram_linked: 'fa-link',
 }
 

@@ -26,7 +26,7 @@ function mmss(ms) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
+export default function WhatsAppLink({ onBack, onOpenMessageLog, onStatus }) {
   const [state, setState] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [phone, setPhone] = useState('')
@@ -55,6 +55,7 @@ export default function WhatsAppLink({ onBack, onOpenMessageLog }) {
     lastStatus.current = s.status
     if (s.pairing) expiresAt.current = Date.now() + (s.pairing.ttlMs || 0)
     setState(s)
+    onStatus?.(s)
     if (finished) { setRelinking(false); setGuide(0); setReview(0) }
   }, [])
 
