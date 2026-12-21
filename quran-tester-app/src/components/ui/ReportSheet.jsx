@@ -100,6 +100,7 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
   const athmanRaw = edits.athman !== undefined && edits.athman !== '' ? Number(edits.athman) : card.athman
   const athman = Number.isFinite(athmanRaw) ? athmanRaw : null
   const total = card.totalAthman || 480
+  const reached = Number.isFinite(Number(card.athmanTotal)) && card.athmanTotal !== null ? Number(card.athmanTotal) : null
   const level = String(edits.level ?? '').trim() || card.level || '—'
   const note = String(edits.note ?? '').trim()
   const grade = GRADES.includes(edits.grade) ? edits.grade : ''
@@ -154,14 +155,14 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
             <h3>الحفظ</h3>
             <div className="rs__big">
               <b>{athman ?? '—'}</b>
-              <span>{athman === null ? 'لم يُحدَّد' : `ثمنًا محفوظًا من ${total}`}</span>
+              <span>{athman === null ? 'لم يُحدَّد' : 'ثمنًا حفظها في هذه الفترة'}</span>
             </div>
-            {athman !== null && (
+            {reached !== null && (
               <>
-                <div className="rs__bar"><span style={{ width: `${Math.min(100, pct(athman, total))}%` }} /></div>
+                <div className="rs__bar"><span style={{ width: `${Math.min(100, pct(reached, total))}%` }} /></div>
                 <p className="rs__sub">
-                  {pct(athman, total)}% من القرآن الكريم · نحو {counted(Math.floor(athman / 8), 'حزب واحد', 'حزبين', 'أحزاب', 'حزبًا')}
-                  {athman >= 16 ? ` · ${counted(Math.floor(athman / 16), 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا')}` : ''}
+                  مجموع ما بلغه: {reached} ثمنًا من {total} · {pct(reached, total)}% من القرآن الكريم
+                  {reached >= 16 ? ` · نحو ${counted(Math.floor(reached / 16), 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا')}` : ''}
                 </p>
               </>
             )}
