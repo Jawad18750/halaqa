@@ -122,3 +122,18 @@ test('athman memorised in the period = position at the end minus at the start', 
   /* No history at all. */
   assert.equal(athmanInPeriod([], week, thumuns), null)
 })
+
+test('a student who memorises in Mushaf order counts from البقرة', () => {
+  const direction = 'from_baqara'
+  const at = (o) => athmanFromPosition({ ...o, memorization_direction: direction }, MUSHAF)
+  assert.equal(at({ memorization_thumun_id: 65 }), 65)
+  assert.equal(at({ memorization_thumun_id: 480 }), 480)
+  assert.equal(at({ memorization_surah: 'البقرة' }), 39)
+  const week = { fromTs: '2026-12-20T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }
+  /* From the last ثمن of البقرة (39) to the 2nd of ءال عمران (41): 2 in this direction. */
+  const rows = [
+    { thumun_id: 39, source: 'seed', recorded_at: '2026-12-20T21:59:59Z' },
+    { thumun_id: 41, source: 'change', recorded_at: '2026-12-26T17:00:00Z' }]
+  assert.equal(athmanInPeriod(rows, week, MUSHAF, direction), 2)
+  assert.equal(athmanInPeriod(rows, week, MUSHAF), 0)
+})

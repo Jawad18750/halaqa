@@ -61,14 +61,16 @@ export default function StudentProfile({
 
   const [memorizationThumunId, setMemorizationThumunId] = useState(student?.memorization_thumun_id ?? null)
   const [memorizationSurah, setMemorizationSurah] = useState(student?.memorization_surah ?? null)
+  const [memorizationDirection, setMemorizationDirection] = useState(student?.memorization_direction || 'from_nas')
   const [memSaving, setMemSaving] = useState(false)
   const [qalamCount, setQalamCount] = useState(Number(student?.qalam_count) || 1)
   const [qalamSaving, setQalamSaving] = useState(false)
   useEffect(() => {
     setMemorizationThumunId(student?.memorization_thumun_id ?? null)
     setMemorizationSurah(student?.memorization_surah ?? null)
+    setMemorizationDirection(student?.memorization_direction || 'from_nas')
     setQalamCount(Number(student?.qalam_count) || 1)
-  }, [student?.id, student?.memorization_thumun_id, student?.memorization_surah, student?.qalam_count])
+  }, [student?.id, student?.memorization_thumun_id, student?.memorization_surah, student?.memorization_direction, student?.qalam_count])
 
   const [photoUrl, setPhotoUrl] = useState(student?.photo_url || '')
   useEffect(() => {
@@ -87,10 +89,12 @@ export default function StudentProfile({
   const memDirty =
     memValue(memorizationThumunId) !== memValue(student?.memorization_thumun_id)
     || memSurahValue(memorizationSurah) !== memSurahValue(student?.memorization_surah)
+    || memorizationDirection !== (student?.memorization_direction || 'from_nas')
 
   function onMemorizationChange(patch) {
     if (patch.memorization_thumun_id !== undefined) setMemorizationThumunId(patch.memorization_thumun_id)
     if (patch.memorization_surah !== undefined) setMemorizationSurah(patch.memorization_surah)
+    if (patch.memorization_direction !== undefined) setMemorizationDirection(patch.memorization_direction)
   }
 
   async function load() {
@@ -109,6 +113,7 @@ export default function StudentProfile({
       const { student: s } = await students.update(student.id, {
         memorization_thumun_id: memorizationThumunId == null ? null : Number(memorizationThumunId),
         memorization_surah: memorizationSurah || null,
+        memorization_direction: memorizationDirection,
       })
       onStudentUpdated?.({ ...student, ...s })
       showToast('تم حفظ مستوى الحفظ')
@@ -283,6 +288,7 @@ export default function StudentProfile({
             thumuns={thumuns}
             thumunId={memorizationThumunId}
             surah={memorizationSurah}
+            direction={memorizationDirection}
             onChange={onMemorizationChange}
             disabled={memSaving}
             idPrefix="profile-mem"

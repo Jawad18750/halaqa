@@ -84,6 +84,7 @@ export default function AddStudent({ thumuns, onBack, onOpenStudent, onDone }) {
   const [addNaqza, setAddNaqza] = useState(20)
   const [memorizationThumunId, setMemorizationThumunId] = useState(null)
   const [memorizationSurah, setMemorizationSurah] = useState(null)
+  const [memorizationDirection, setMemorizationDirection] = useState('from_nas')
   const [photoFile, setPhotoFile] = useState(null)
   const [photoPreview, setPhotoPreview] = useState('')
   const [pendingFile, setPendingFile] = useState(null)
@@ -222,6 +223,7 @@ export default function AddStudent({ thumuns, onBack, onOpenStudent, onDone }) {
         if (dateOnly) updates.date_of_birth = dateOnly
       }
       if (Number(addNaqza) !== 20) updates.current_naqza = Number(addNaqza)
+      if (memorizationDirection !== 'from_nas') updates.memorization_direction = memorizationDirection
       if (memorizationThumunId != null) {
         updates.memorization_thumun_id = Number(memorizationThumunId)
         updates.memorization_surah = null
@@ -378,9 +380,11 @@ export default function AddStudent({ thumuns, onBack, onOpenStudent, onDone }) {
                   thumuns={thumuns}
                   thumunId={memorizationThumunId}
                   surah={memorizationSurah}
+                  direction={memorizationDirection}
                   onChange={patch => {
                     if (patch.memorization_thumun_id !== undefined) setMemorizationThumunId(patch.memorization_thumun_id)
                     if (patch.memorization_surah !== undefined) setMemorizationSurah(patch.memorization_surah)
+                    if (patch.memorization_direction !== undefined) setMemorizationDirection(patch.memorization_direction)
                     markDirty()
                   }}
                   idPrefix="add-student-mem"

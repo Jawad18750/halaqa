@@ -10183,3 +10183,18 @@ select.input { appearance: none; }
 .sig__actions { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-2); }
 .sig__actions .btn { min-height: 48px; justify-content: center; gap: 8px; }
 .sig__remove { color: var(--danger); }
+
+/* Memorisation direction (student profile, add student) */
+.mem-dir { border: 0; padding: 0; margin: 0 0 var(--space-4); min-width: 0; }
+.mem-dir legend { padding: 0; margin-bottom: var(--space-2); }
+.mem-dir__options { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-2); }
+.mem-dir__option {
+  display: flex; align-items: center; gap: var(--space-2);
+  min-height: 48px; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--surface); cursor: pointer;
+}
+.mem-dir__option--active { border-color: var(--accent); background: var(--accent-muted); font-weight: var(--font-medium); }
+.mem-dir__option:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mem-dir__option input { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; flex: none; }
+.mem-dir__hint { margin: var(--space-2) 0 0; }

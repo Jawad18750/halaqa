@@ -34,7 +34,7 @@ async function applyNaqzaProgression(studentId, userId) {
     `update students
      set current_naqza = least(20, current_naqza + 1), updated_at = now()
      where id = $1 and user_id = $2
-     returning id, number, name, current_naqza, memorization_thumun_id, memorization_surah, qalam_count, photo_url, date_of_birth, created_at, updated_at`,
+     returning id, number, name, current_naqza, memorization_thumun_id, memorization_surah, memorization_direction, qalam_count, photo_url, date_of_birth, created_at, updated_at`,
     [studentId, userId]
   )
   return rows[0] ?? null
