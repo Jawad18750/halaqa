@@ -27,7 +27,7 @@ const upload = multer({
   }
 })
 
-const STUDENT_COLUMNS = 'id, number, name, current_naqza, memorization_thumun_id, memorization_surah, qalam_count, photo_url, date_of_birth, created_at, updated_at'
+const STUDENT_COLUMNS = 'id, number, name, current_naqza, memorization_thumun_id, memorization_surah, memorization_direction, qalam_count, photo_url, date_of_birth, created_at, updated_at'
 
 router.get('/', async (req, res) => {
   const { rows } = await pool.query(
@@ -57,7 +57,7 @@ router.post('/', async (req, res) => {
 
 router.patch('/:id', async (req, res) => {
   const { id } = req.params
-  const { number, name, current_naqza, memorization_thumun_id, memorization_surah, qalam_count, date_of_birth, photo_url } = req.body || {}
+  const { number, name, current_naqza, memorization_thumun_id, memorization_surah, memorization_direction, qalam_count, date_of_birth, photo_url } = req.body || {}
   try {
     console.log('[students.patch]', id, req.body)
     const fields = []
@@ -73,6 +73,11 @@ router.patch('/:id', async (req, res) => {
     if (memorization_surah !== undefined) {
       fields.push(`memorization_surah=$${idx++}`)
       vals.push(memorization_surah === '' || memorization_surah == null ? null : String(memorization_surah).trim())
+    }
+    if (memorization_direction !== undefined) {
+      if (!['from_nas', 'from_baqara'].includes(memorization_direction)) return res.status(400).json({ error: 'invalid memorization_direction' })
+      fields.push(`memorization_direction=$${idx++}`)
+      vals.push(memorization_direction)
     }
     if (qalam_count !== undefined) {
       const q = Number(qalam_count)

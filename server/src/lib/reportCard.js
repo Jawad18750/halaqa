@@ -143,12 +143,12 @@ export function examDetails(sessions = []) {
 }
 
 /**
- * Athman memorised in all, from a position. The halaqa memorises الفاتحة, then
- * the surahs from the end of the Mushaf back to البقرة, each from its start to
- * its end (sheikh, 2026-12-21: a student in النساء has most of the Quran, one in
- * الملك very little). So: الفاتحة, every ثمن after the current surah, and the
- * surah's own athman up to and including the current one. A surah with no ثمن
- * is «السورة كاملة» in the app, so all of it counts.
+ * Athman memorised in all, from a position and the student's direction.
+ * from_nas (the default, about 95% of students; sheikh, 2026-12-21: one in
+ * النساء has most of the Quran, one in الملك very little): الفاتحة, every ثمن
+ * after the current surah, and the surah's own athman up to the current one.
+ * from_baqara (Mushaf order, the few others): the ثمن number itself.
+ * A surah with no ثمن is «السورة كاملة» in the app, so all of it counts.
  */
 export function athmanFromPosition(student, thumuns) {
   const list = thumuns || []
@@ -161,7 +161,7 @@ export function athmanFromPosition(student, thumuns) {
   if (!ids.length) return null
   const first = Math.min(...ids)
   const last = Math.max(...ids)
-  if (first === 1) return last
+  if (first === 1 || student?.memorization_direction === 'from_baqara') return id || last
   const fatiha = 1
   return fatiha + (list.length - last) + ((id || last) - first + 1)
 }
@@ -174,7 +174,7 @@ export function athmanFromPosition(student, thumuns) {
  * given a position inside the period counts from that first position. With no
  * known start (the period begins before history was kept), it is null («—»).
  */
-export function athmanInPeriod(history = [], { fromTs, toTs }, thumuns) {
+export function athmanInPeriod(history = [], { fromTs, toTs }, thumuns, direction = 'from_nas') {
   const at = (r) => new Date(r.recorded_at).getTime()
   const from = new Date(fromTs).getTime()
   const to = new Date(toTs).getTime()
@@ -186,7 +186,7 @@ export function athmanInPeriod(history = [], { fromTs, toTs }, thumuns) {
     start = first
   }
   const end = rows.filter(r => at(r) < to).at(-1)
-  const pos = (r) => athmanFromPosition({ memorization_thumun_id: r.thumun_id, memorization_surah: r.surah }, thumuns)
+  const pos = (r) => athmanFromPosition({ memorization_thumun_id: r.thumun_id, memorization_surah: r.surah, memorization_direction: direction }, thumuns)
   const a = pos(start)
   const b = pos(end)
   if (a === null || b === null) return null
@@ -223,7 +223,7 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
     filter = ` and s.id = any($2::uuid[])`
   }
   const { rows: students } = await pool.query(
-    `select s.id, s.number, s.name, s.current_naqza, s.qalam_count, s.memorization_thumun_id, s.memorization_surah,
+    `select s.id, s.number, s.name, s.current_naqza, s.qalam_count, s.memorization_thumun_id, s.memorization_surah, s.memorization_direction,
             s.photo_url, s.updated_at, s.date_of_birth::text as date_of_birth,
             s.created_at, (select min(attendance_date)::text from attendance_records a where a.student_id = s.id) as first_attendance,
             (select min((attempt_at at time zone '${HALAQA_TIME_ZONE}')::date)::text from sessions x where x.student_id = s.id) as first_test
@@ -309,7 +309,7 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
         joined,
       },
       totalAthman: thumuns.length || 480,
-      athman: athmanInPeriod(historyBy.get(st.id) || [], { fromTs: bounds.from_ts, toTs: bounds.to_ts }, thumuns),
+      athman: athmanInPeriod(historyBy.get(st.id) || [], { fromTs: bounds.from_ts, toTs: bounds.to_ts }, thumuns, st.memorization_direction),
       athmanTotal: athmanFromPosition(st, thumuns),
       level: levelFromPosition(st, thumuns),
       naqza: st.current_naqza ?? null,

@@ -3,6 +3,11 @@ import { formatMemorizationFromThumun } from '../../lib/labels.js'
 
 const RESULT_LIMIT = 24
 
+const DIRECTIONS = [
+  { value: 'from_nas', label: 'من الناس إلى البقرة' },
+  { value: 'from_baqara', label: 'من البقرة إلى الناس' },
+]
+
 function normalizeQuery(q) {
   return String(q || '').trim().toLowerCase()
 }
@@ -21,6 +26,7 @@ export default function MemorizationFields({
   thumuns = [],
   thumunId = null,
   surah = null,
+  direction = 'from_nas',
   onChange,
   disabled = false,
   idPrefix = 'mem',
@@ -131,6 +137,25 @@ export default function MemorizationFields({
         </div>
       )}
       <p className="memorization-fields__hint meta">موضع التسميع — ثمن أو سورة كاملة (للسور القصيرة) — منفصل عن النقزة والاختبار</p>
+
+      <fieldset className="mem-dir" disabled={disabled}>
+        <legend className="field__label">اتجاه الحفظ</legend>
+        <div className="mem-dir__options">
+          {DIRECTIONS.map(d => (
+            <label key={d.value} className={`mem-dir__option ${direction === d.value ? 'mem-dir__option--active' : ''}`}>
+              <input
+                type="radio"
+                name={`${idPrefix}-direction`}
+                value={d.value}
+                checked={direction === d.value}
+                onChange={() => onChange?.({ memorization_direction: d.value })}
+              />
+              <span>{d.label}</span>
+            </label>
+          ))}
+        </div>
+        <p className="meta mem-dir__hint">يُحسب عليه ما حفظه الطالب في صحيفة التقييم.</p>
+      </fieldset>
 
       <div className={`memorization-fields__summary ${hasValue ? 'memorization-fields__summary--set' : 'memorization-fields__summary--empty'}`}>
         {hasValue ? (
