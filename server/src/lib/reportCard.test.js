@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolvePeriod, examRounds, examDetails, athmanFromPosition, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
+import { resolvePeriod, examRounds, examDetails, athmanFromPosition, athmanInPeriod, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
 
 const today = '2026-12-20' // a Sunday
 
@@ -84,4 +84,27 @@ test('exam details: average score and kinds of test', () => {
   const d = examDetails([{ score: 90, mode: 'naqza' }, { score: 70, mode: 'naqza' }, { score: 81, mode: 'juz' }])
   assert.deepEqual(d, { avgScore: 80, modes: { naqza: 2, juz: 1 } })
   assert.deepEqual(examDetails([]), { avgScore: null, modes: {} })
+})
+
+test('athman memorised in the period = position at the end minus at the start', () => {
+  const thumuns = Array.from({ length: 480 }, (_, i) => ({ id: i + 1, surah: i < 8 ? 'البقرة' : i >= 476 ? 'الملك' : 'x' }))
+  const week = { fromTs: '2026-12-20T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }
+  const seed = { thumun_id: 65, source: 'seed', recorded_at: '2026-12-20T21:59:59Z' }
+  /* No change in the week: 0. */
+  assert.equal(athmanInPeriod([seed], week, thumuns), 0)
+  /* 65 → 69 during the week: 4. A later change (after the week) is not counted. */
+  assert.equal(athmanInPeriod([seed,
+    { thumun_id: 67, source: 'change', recorded_at: '2026-12-23T10:00:00Z' },
+    { thumun_id: 69, source: 'change', recorded_at: '2026-12-26T17:00:00Z' },
+    { thumun_id: 75, source: 'change', recorded_at: '2026-12-29T17:00:00Z' }], week, thumuns), 4)
+  /* A period that starts before history was kept: unknown. */
+  assert.equal(athmanInPeriod([seed], { fromTs: '2026-11-30T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }, thumuns), null)
+  /* A new student first given a position inside the period counts from it. */
+  assert.equal(athmanInPeriod([
+    { thumun_id: 10, source: 'change', recorded_at: '2026-12-22T10:00:00Z' },
+    { thumun_id: 12, source: 'change', recorded_at: '2026-12-26T10:00:00Z' }], week, thumuns), 2)
+  /* A correction backwards is not negative. */
+  assert.equal(athmanInPeriod([seed, { thumun_id: 60, source: 'change', recorded_at: '2026-12-23T10:00:00Z' }], week, thumuns), 0)
+  /* No history at all. */
+  assert.equal(athmanInPeriod([], week, thumuns), null)
 })

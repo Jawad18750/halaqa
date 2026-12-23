@@ -3,7 +3,8 @@
  * guardians. Decisions (owner, 2026-12-20):
  *  - periods: this/last week, this/last month, last 6 months, this year,
  *    since the term start (users.term_start), or a custom range;
- *  - athman memorised and the current level come from the student's position
+ *  - athman memorised in the period comes from the position history (end − start);
+ *    the current level from the student's position
  *    (counted from Al-Fatiha forward, as this halaqa memorises) and the sheikh may
  *    edit both before sending;
  *  - exam rounds per week, by the order of that week's tests: the first test
@@ -159,6 +160,33 @@ export function athmanFromPosition(student, thumuns) {
   return null
 }
 
+/**
+ * Athman memorised during the period (sheikh, 2026-12-20): the position at the
+ * end of the period minus the position at its start, from the position history.
+ * `history` is one student's rows ({ thumun_id, surah, source, recorded_at }).
+ * The start is the last position recorded before the period; a student first
+ * given a position inside the period counts from that first position. With no
+ * known start (the period begins before history was kept), it is null («—»).
+ */
+export function athmanInPeriod(history = [], { fromTs, toTs }, thumuns) {
+  const at = (r) => new Date(r.recorded_at).getTime()
+  const from = new Date(fromTs).getTime()
+  const to = new Date(toTs).getTime()
+  const rows = [...history].sort((a, b) => at(a) - at(b))
+  let start = rows.filter(r => at(r) < from).at(-1)
+  if (!start) {
+    const first = rows[0]
+    if (!first || first.source === 'seed' || at(first) >= to) return null
+    start = first
+  }
+  const end = rows.filter(r => at(r) < to).at(-1)
+  const pos = (r) => athmanFromPosition({ memorization_thumun_id: r.thumun_id, memorization_surah: r.surah }, thumuns)
+  const a = pos(start)
+  const b = pos(end)
+  if (a === null || b === null) return null
+  return Math.max(0, b - a)
+}
+
 export function levelFromPosition(student, thumuns) {
   const id = Number(student?.memorization_thumun_id)
   if (id) {
@@ -199,7 +227,7 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
   if (!students.length) return []
   const ids = students.map(s => s.id)
 
-  const [{ rows: sessions }, { rows: records }, calendar, { rows: [tracking] }] = await Promise.all([
+  const [{ rows: sessions }, { rows: records }, calendar, { rows: [tracking] }, { rows: history }, { rows: [bounds] }] = await Promise.all([
     pool.query(
       `select student_id, week_start_date::text as week_start_date, attempt_at, passed, score, mode, thumun_id
        from sessions where student_id = any($1::uuid[])
@@ -218,7 +246,19 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
        join students s on s.id = a.student_id where s.user_id = $1`,
       [userId]
     ),
+    pool.query(
+      `select student_id, thumun_id, surah, source, recorded_at from student_position_history
+       where student_id = any($1::uuid[]) order by recorded_at`,
+      [ids]
+    ),
+    /* The period's edges as instants in Tripoli: from 00:00 of the first day to 00:00 after the last. */
+    pool.query(
+      `select ($1::date::timestamp at time zone $3) as from_ts, (($2::date + 1)::timestamp at time zone $3) as to_ts`,
+      [from, to, HALAQA_TIME_ZONE]
+    ),
   ])
+  const historyBy = new Map()
+  for (const h of history) (historyBy.get(h.student_id) || historyBy.set(h.student_id, []).get(h.student_id)).push(h)
 
   const days = enumerateDates(from, to).map(date => ({ date, closed: getCalendarStatus(date, calendar).closed }))
   /* A week or a month gets day-by-day attendance and every exam attempt on the sheet. */
@@ -263,7 +303,8 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
         joined,
       },
       totalAthman: thumuns.length || 480,
-      athman: athmanFromPosition(st, thumuns),
+      athman: athmanInPeriod(historyBy.get(st.id) || [], { fromTs: bounds.from_ts, toTs: bounds.to_ts }, thumuns),
+      athmanTotal: athmanFromPosition(st, thumuns),
       level: levelFromPosition(st, thumuns),
       naqza: st.current_naqza ?? null,
       qalam: formatQalamOrdinal(st.qalam_count),

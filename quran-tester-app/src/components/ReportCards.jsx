@@ -250,7 +250,7 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
 
                       <div className="rc-edit">
                         <label className="field">
-                          <span className="field__label">عدد الأثمان المحفوظة</span>
+                          <span className="field__label">عدد الأثمان المحفوظة في الفترة</span>
                           <input
                             className="input"
                             type="number"
@@ -262,7 +262,9 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
                             onChange={ev => setEdit(id, 'athman', ev.target.value)}
                           />
                           <span className="field__hint">
-                            {card.athman === null ? 'لم يُحدَّد موضع حفظه في ملفه. اكتب العدد.' : 'محسوب من موضع حفظه. عدّله إن لزم.'}
+                            {card.athman === null
+                              ? 'لا يُعرف موضع حفظه في بداية الفترة. اكتب العدد.'
+                              : 'الفرق بين موضع حفظه في آخر الفترة وأولها. عدّله إن لزم.'}
                           </span>
                         </label>
                         <label className="field">
