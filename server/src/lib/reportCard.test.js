@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolvePeriod, examRounds, examDetails, athmanFromPosition, athmanInPeriod, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
+import { resolvePeriod, examRounds, examDetails, athmanFromPosition, athmanInPeriod, athmanSince, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
 
 const today = '2026-12-20' // a Sunday
 
@@ -60,7 +60,7 @@ test('athman from the position: surahs from the end of the Mushaf back, forward 
   assert.equal(at(39), 480)   /* البقرة finished: all of it */
   assert.equal(at(1), 1)
   assert.equal(at(480), 2)
-  assert.equal(surah('الملك'), at(450))   /* no ثمن = the whole surah */
+  assert.equal(surah('الملك'), at(449))   /* no ثمن = the start of the surah */
   assert.equal(athmanFromPosition({}, MUSHAF), null)
   assert.equal(levelFromPosition({ memorization_surah: 'الملك' }, MUSHAF), 'سورة الملك')
   /* Every step along the way adds exactly one, 1 to 480. */
@@ -111,8 +111,10 @@ test('athman memorised in the period = position at the end minus at the start', 
   /* Finishing المائدة (100 → 101) and reaching the 2nd ثمن of النساء: 3, though the ثمن number falls. */
   assert.equal(athmanInPeriod([{ ...seed, thumun_id: 100 },
     { thumun_id: 62, source: 'change', recorded_at: '2026-12-26T17:00:00Z' }], week, thumuns), 3)
-  /* A period that starts before history was kept: unknown. */
-  assert.equal(athmanInPeriod([seed], { fromTs: '2026-11-30T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }, thumuns), null)
+  /* A period that starts before history was kept counts from the first known level, and says so. */
+  assert.equal(athmanInPeriod([seed], { fromTs: '2026-11-30T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }, thumuns), 0)
+  assert.equal(athmanSince([seed], { fromTs: '2026-11-30T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }), '20 ديسمبر 2026')
+  assert.equal(athmanSince([seed], week), null)
   /* A new student first given a position inside the period counts from it. */
   assert.equal(athmanInPeriod([
     { thumun_id: 10, source: 'change', recorded_at: '2026-12-22T10:00:00Z' },
@@ -128,7 +130,7 @@ test('a student who memorises in Mushaf order counts from البقرة', () => {
   const at = (o) => athmanFromPosition({ ...o, memorization_direction: direction }, MUSHAF)
   assert.equal(at({ memorization_thumun_id: 65 }), 65)
   assert.equal(at({ memorization_thumun_id: 480 }), 480)
-  assert.equal(at({ memorization_surah: 'البقرة' }), 39)
+  assert.equal(at({ memorization_surah: 'البقرة' }), 2)
   const week = { fromTs: '2026-12-20T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }
   /* From the last ثمن of البقرة (39) to the 2nd of ءال عمران (41): 2 in this direction. */
   const rows = [
@@ -136,4 +138,11 @@ test('a student who memorises in Mushaf order counts from البقرة', () => {
     { thumun_id: 41, source: 'change', recorded_at: '2026-12-26T17:00:00Z' }]
   assert.equal(athmanInPeriod(rows, week, MUSHAF, direction), 2)
   assert.equal(athmanInPeriod(rows, week, MUSHAF), 0)
+})
+
+test("the sheikh's example: from the start of عم to the start of القيامة is 4", () => {
+  const week = { fromTs: '2026-12-20T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }
+  assert.equal(athmanInPeriod([
+    { surah: 'النبأ', source: 'seed', recorded_at: '2026-12-19T17:00:00Z' },
+    { surah: 'القيامة', source: 'change', recorded_at: '2026-12-26T17:00:00Z' }], week, MUSHAF), 4)
 })

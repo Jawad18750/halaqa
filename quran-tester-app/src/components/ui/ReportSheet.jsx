@@ -99,6 +99,7 @@ function Ring({ value, label }) {
 export default function ReportSheet({ card, period, edits = {}, sheikhName, masjidName, signature, photoSrc, today, issuedOn }) {
   const athmanRaw = edits.athman !== undefined && edits.athman !== '' ? Number(edits.athman) : card.athman
   const athman = Number.isFinite(athmanRaw) ? athmanRaw : null
+  const since = athmanRaw === card.athman && card.athmanSince ? card.athmanSince : ''
   const total = card.totalAthman || 480
   const reached = Number.isFinite(Number(card.athmanTotal)) && card.athmanTotal !== null ? Number(card.athmanTotal) : null
   const level = String(edits.level ?? '').trim() || card.level || '—'
@@ -155,7 +156,7 @@ export default function ReportSheet({ card, period, edits = {}, sheikhName, masj
             <h3>الحفظ</h3>
             <div className="rs__big">
               <b>{athman ?? '—'}</b>
-              <span>{athman === null ? 'لم يُحدَّد' : 'ثمنًا حفظها في هذه الفترة'}</span>
+              <span>{athman === null ? 'لم يُحدَّد' : since ? `ثمنًا حفظها منذ ${since}` : 'ثمنًا حفظها في هذه الفترة'}</span>
             </div>
             {reached !== null && (
               <>
