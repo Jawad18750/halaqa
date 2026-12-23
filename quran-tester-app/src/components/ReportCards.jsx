@@ -263,8 +263,10 @@ export default function ReportCards({ onBack, focusStudentId = null, onOpenMessa
                           />
                           <span className="field__hint">
                             {card.athman === null
-                              ? 'لا يُعرف موضع حفظه في بداية الفترة. اكتب العدد.'
-                              : 'الفرق بين موضع حفظه في آخر الفترة وأولها. عدّله إن لزم.'}
+                              ? 'لا يوجد مستوى حفظ مسجّل له. حدّده في ملفه، أو اكتب العدد.'
+                              : card.athmanSince
+                                ? `محسوب منذ ${card.athmanSince}، أول مستوى مسجّل له. عدّله إن لزم.`
+                                : 'الفرق بين مستوى حفظه في آخر الفترة وأولها. عدّله إن لزم.'}
                           </span>
                         </label>
                         <label className="field">

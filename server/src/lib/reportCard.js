@@ -148,7 +148,8 @@ export function examDetails(sessions = []) {
  * النساء has most of the Quran, one in الملك very little): الفاتحة, every ثمن
  * after the current surah, and the surah's own athman up to the current one.
  * from_baqara (Mushaf order, the few others): the ثمن number itself.
- * A surah with no ثمن is «السورة كاملة» in the app, so all of it counts.
+ * A surah with no ثمن is the start of that surah: the sheikh's «مبداه», and what
+ * his own entries show (he set يوسف, then its first ثمن).
  */
 export function athmanFromPosition(student, thumuns) {
   const list = thumuns || []
@@ -161,9 +162,9 @@ export function athmanFromPosition(student, thumuns) {
   if (!ids.length) return null
   const first = Math.min(...ids)
   const last = Math.max(...ids)
-  if (first === 1 || student?.memorization_direction === 'from_baqara') return id || last
+  if (first === 1 || student?.memorization_direction === 'from_baqara') return id || first
   const fatiha = 1
-  return fatiha + (list.length - last) + ((id || last) - first + 1)
+  return fatiha + (list.length - last) + ((id || first) - first + 1)
 }
 
 /**
@@ -171,8 +172,10 @@ export function athmanFromPosition(student, thumuns) {
  * end of the period minus the position at its start, from the position history.
  * `history` is one student's rows ({ thumun_id, surah, source, recorded_at }).
  * The start is the last position recorded before the period; a student first
- * given a position inside the period counts from that first position. With no
- * known start (the period begins before history was kept), it is null («—»).
+ * given a position inside the period counts from that first position. When the
+ * period begins before his history does, it counts from the first level known,
+ * and `athmanSince` gives that day so the sheet can say so. Null («—») only
+ * with no level at all by the end of the period.
  */
 export function athmanInPeriod(history = [], { fromTs, toTs }, thumuns, direction = 'from_nas') {
   const at = (r) => new Date(r.recorded_at).getTime()
@@ -182,7 +185,7 @@ export function athmanInPeriod(history = [], { fromTs, toTs }, thumuns, directio
   let start = rows.filter(r => at(r) < from).at(-1)
   if (!start) {
     const first = rows[0]
-    if (!first || first.source === 'seed' || at(first) >= to) return null
+    if (!first || at(first) >= to) return null
     start = first
   }
   const end = rows.filter(r => at(r) < to).at(-1)
@@ -191,6 +194,15 @@ export function athmanInPeriod(history = [], { fromTs, toTs }, thumuns, directio
   const b = pos(end)
   if (a === null || b === null) return null
   return Math.max(0, b - a)
+}
+
+/** The day counting starts, when a level already existed but was not known at the period's start. */
+export function athmanSince(history = [], { fromTs, toTs }) {
+  const at = (r) => new Date(r.recorded_at).getTime()
+  const first = [...history].sort((a, b) => at(a) - at(b))[0]
+  if (!first || first.source !== 'seed') return null
+  if (at(first) < new Date(fromTs).getTime() || at(first) >= new Date(toTs).getTime()) return null
+  return arabicDate(dayOf(first.recorded_at))
 }
 
 export function levelFromPosition(student, thumuns) {
@@ -310,6 +322,7 @@ export async function buildReportCards(userId, { from, to, studentIds = null }) 
       },
       totalAthman: thumuns.length || 480,
       athman: athmanInPeriod(historyBy.get(st.id) || [], { fromTs: bounds.from_ts, toTs: bounds.to_ts }, thumuns, st.memorization_direction),
+      athmanSince: athmanSince(historyBy.get(st.id) || [], { fromTs: bounds.from_ts, toTs: bounds.to_ts }),
       athmanTotal: athmanFromPosition(st, thumuns),
       level: levelFromPosition(st, thumuns),
       naqza: st.current_naqza ?? null,
@@ -356,14 +369,16 @@ const shortPeriod = (label) => (/\(([^)]+)\)$/.exec(String(label)) || [])[1] || 
 const shortLevel = (level) => String(level || '—').replace(/\s*\([^)]*\)\s*$/, '').replace(' — ', '، ')
 
 export function buildReportCardMessage(card, period, { sheikh_name, masjid_name } = {}, overrides = {}) {
-  const athman = overrides.athman !== undefined && overrides.athman !== null && overrides.athman !== '' ? overrides.athman : card.athman
+  const typed = overrides.athman !== undefined && overrides.athman !== null && overrides.athman !== ''
+  const athman = typed ? overrides.athman : card.athman
+  const since = !typed && card.athmanSince ? ` (منذ ${card.athmanSince})` : ''
   const level = String(overrides.level ?? '').trim() || card.level || '—'
   const note = String(overrides.note ?? '').trim()
   const grade = GRADES.includes(overrides.grade) ? overrides.grade : ''
   const lines = [
     `*صحيفة تقييم: ${card.student.name}*`,
     `الفترة الزمنية: ${shortPeriod(period.label)}`,
-    `عدد الأثمان المحفوظة: ${num(athman)}`,
+    `عدد الأثمان المحفوظة: ${num(athman)}${since}`,
     `مستوى الحفظ الحالي: ${shortLevel(level)}`,
     `عدد الامتحانات الأسبوعية: ${card.exams.weeks}`,
     `ناجح دور أول: ${card.exams.first}`,

@@ -10,14 +10,16 @@ const shortPeriod = (label) => (/\(([^)]+)\)$/.exec(String(label)) || [])[1] || 
 const shortLevel = (level) => String(level || '—').replace(/\s*\([^)]*\)\s*$/, '').replace(' — ', '، ')
 
 export function reportCardText(card, period, { sheikhName, masjidName } = {}, edits = {}) {
-  const athman = edits.athman !== undefined && edits.athman !== null && edits.athman !== '' ? edits.athman : card.athman
+  const typed = edits.athman !== undefined && edits.athman !== null && edits.athman !== ''
+  const athman = typed ? edits.athman : card.athman
+  const since = !typed && card.athmanSince ? ` (منذ ${card.athmanSince})` : ''
   const level = String(edits.level ?? '').trim() || card.level || '—'
   const note = String(edits.note ?? '').trim()
   const grade = GRADES.includes(edits.grade) ? edits.grade : ''
   const lines = [
     `*صحيفة تقييم: ${card.student.name}*`,
     `الفترة الزمنية: ${shortPeriod(period.label)}`,
-    `عدد الأثمان المحفوظة: ${num(athman)}`,
+    `عدد الأثمان المحفوظة: ${num(athman)}${since}`,
     `مستوى الحفظ الحالي: ${shortLevel(level)}`,
     `عدد الامتحانات الأسبوعية: ${card.exams.weeks}`,
     `ناجح دور أول: ${card.exams.first}`,
