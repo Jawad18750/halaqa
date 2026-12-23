@@ -5,7 +5,7 @@
  *    since the term start (users.term_start), or a custom range;
  *  - athman memorised in the period comes from the position history (end − start);
  *    the current level from the student's position
- *    (counted from Al-Fatiha forward, as this halaqa memorises) and the sheikh may
+ *    (counted from the end of the Mushaf back, as this halaqa memorises) and the sheikh may
  *    edit both before sending;
  *  - exam rounds per week, by the order of that week's tests: the first test
  *    passed = دور أول; failed first, passed later that week = دور ثان; no pass
@@ -143,21 +143,27 @@ export function examDetails(sessions = []) {
 }
 
 /**
- * Athman memorised, from the current position. This halaqa memorises from the
- * start of the Mushaf forward (owner, 2026-12-20: «ثمن 65» = 65 athman), so the
- * count is the ثمن number itself.
+ * Athman memorised in all, from a position. The halaqa memorises الفاتحة, then
+ * the surahs from the end of the Mushaf back to البقرة, each from its start to
+ * its end (sheikh, 2026-12-21: a student in النساء has most of the Quran, one in
+ * الملك very little). So: الفاتحة, every ثمن after the current surah, and the
+ * surah's own athman up to and including the current one. A surah with no ثمن
+ * is «السورة كاملة» in the app, so all of it counts.
  */
 export function athmanFromPosition(student, thumuns) {
-  const total = thumuns?.length || 480
+  const list = thumuns || []
   const id = Number(student?.memorization_thumun_id)
-  if (id >= 1 && id <= total) return id
-  const surah = String(student?.memorization_surah || '').trim()
-  if (surah) {
-    const ids = (thumuns || []).filter(t => t.surah === surah).map(t => Number(t.id))
-    /* A surah in progress: count what comes before it, so nothing unfinished is claimed. */
-    if (ids.length) return Math.max(0, Math.min(...ids) - 1)
-  }
-  return null
+  const surah = id
+    ? list.find(t => Number(t.id) === id)?.surah
+    : String(student?.memorization_surah || '').trim()
+  if (!surah) return null
+  const ids = list.filter(t => t.surah === surah).map(t => Number(t.id))
+  if (!ids.length) return null
+  const first = Math.min(...ids)
+  const last = Math.max(...ids)
+  if (first === 1) return last
+  const fatiha = 1
+  return fatiha + (list.length - last) + ((id || last) - first + 1)
 }
 
 /**

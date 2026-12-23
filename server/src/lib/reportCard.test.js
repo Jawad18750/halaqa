@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolvePeriod, examRounds, examDetails, athmanFromPosition, athmanInPeriod, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
@@ -46,14 +47,24 @@ test('rounds: per week, by order of tests', () => {
   assert.deepEqual(examRounds([]), { weeks: 0, first: 0, second: 0, failed: 0, tests: 0, detail: [] })
 })
 
-test('athman from the position, counted from Al-Fatiha forward (this halaqa)', () => {
-  const thumuns = Array.from({ length: 480 }, (_, i) => ({ id: i + 1, surah: 'أخرى', name: `ث${i + 1}` }))
-  thumuns[477].surah = 'الملك'; thumuns[478].surah = 'الملك'
-  assert.equal(athmanFromPosition({ memorization_thumun_id: 65 }, thumuns), 65)
-  assert.equal(athmanFromPosition({ memorization_thumun_id: 480 }, thumuns), 480)
-  assert.equal(athmanFromPosition({ memorization_surah: 'الملك' }, thumuns), 477)
-  assert.equal(athmanFromPosition({}, thumuns), null)
-  assert.equal(levelFromPosition({ memorization_surah: 'الملك' }, thumuns), 'سورة الملك')
+/* The real Mushaf data, so the surah boundaries are the ones the app uses. */
+const MUSHAF = JSON.parse(readFileSync(new URL('../data/quran-thumun-data.json', import.meta.url), 'utf8')).thumuns
+
+test('athman from the position: surahs from the end of the Mushaf back, forward inside a surah', () => {
+  const at = (id) => athmanFromPosition({ memorization_thumun_id: id }, MUSHAF)
+  const surah = (name) => athmanFromPosition({ memorization_surah: name }, MUSHAF)
+  assert.equal(at(65), 402)   /* النساء: most of the Quran */
+  assert.equal(at(449), 32)   /* الملك: a little */
+  assert.equal(at(69) - at(65), 4)
+  assert.equal(at(61) - at(101), 1)   /* المائدة finished → النساء begun */
+  assert.equal(at(39), 480)   /* البقرة finished: all of it */
+  assert.equal(at(1), 1)
+  assert.equal(at(480), 2)
+  assert.equal(surah('الملك'), at(450))   /* no ثمن = the whole surah */
+  assert.equal(athmanFromPosition({}, MUSHAF), null)
+  assert.equal(levelFromPosition({ memorization_surah: 'الملك' }, MUSHAF), 'سورة الملك')
+  /* Every step along the way adds exactly one, 1 to 480. */
+  assert.deepEqual(MUSHAF.map(t => at(Number(t.id))).sort((x, y) => x - y), MUSHAF.map((_, i) => i + 1))
 })
 
 test('message: the sheikh\'s edits win; empty figures show a dash', () => {
@@ -87,7 +98,7 @@ test('exam details: average score and kinds of test', () => {
 })
 
 test('athman memorised in the period = position at the end minus at the start', () => {
-  const thumuns = Array.from({ length: 480 }, (_, i) => ({ id: i + 1, surah: i < 8 ? 'البقرة' : i >= 476 ? 'الملك' : 'x' }))
+  const thumuns = MUSHAF
   const week = { fromTs: '2026-12-20T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }
   const seed = { thumun_id: 65, source: 'seed', recorded_at: '2026-12-20T21:59:59Z' }
   /* No change in the week: 0. */
@@ -97,6 +108,9 @@ test('athman memorised in the period = position at the end minus at the start', 
     { thumun_id: 67, source: 'change', recorded_at: '2026-12-23T10:00:00Z' },
     { thumun_id: 69, source: 'change', recorded_at: '2026-12-26T17:00:00Z' },
     { thumun_id: 75, source: 'change', recorded_at: '2026-12-29T17:00:00Z' }], week, thumuns), 4)
+  /* Finishing المائدة (100 → 101) and reaching the 2nd ثمن of النساء: 3, though the ثمن number falls. */
+  assert.equal(athmanInPeriod([{ ...seed, thumun_id: 100 },
+    { thumun_id: 62, source: 'change', recorded_at: '2026-12-26T17:00:00Z' }], week, thumuns), 3)
   /* A period that starts before history was kept: unknown. */
   assert.equal(athmanInPeriod([seed], { fromTs: '2026-11-30T22:00:00Z', toTs: '2026-12-27T22:00:00Z' }, thumuns), null)
   /* A new student first given a position inside the period counts from it. */
@@ -104,7 +118,7 @@ test('athman memorised in the period = position at the end minus at the start', 
     { thumun_id: 10, source: 'change', recorded_at: '2026-12-22T10:00:00Z' },
     { thumun_id: 12, source: 'change', recorded_at: '2026-12-26T10:00:00Z' }], week, thumuns), 2)
   /* A correction backwards is not negative. */
-  assert.equal(athmanInPeriod([seed, { thumun_id: 60, source: 'change', recorded_at: '2026-12-23T10:00:00Z' }], week, thumuns), 0)
+  assert.equal(athmanInPeriod([seed, { thumun_id: 62, source: 'change', recorded_at: '2026-12-23T10:00:00Z' }], week, thumuns), 0)
   /* No history at all. */
   assert.equal(athmanInPeriod([], week, thumuns), null)
 })
