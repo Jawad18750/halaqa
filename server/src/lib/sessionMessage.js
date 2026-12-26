@@ -70,6 +70,7 @@ export function buildSessionResultMessage({
   studentName,
   student,
   session,
+  athman = null,
   sheikhName,
   masjidName,
 }) {
@@ -96,6 +97,8 @@ export function buildSessionResultMessage({
     `الطالب: ${studentName}`,
     ...(qalamLine ? [qalamLine] : []),
     ...memorizationLines,
+    /* No line at 0: the level may simply not be updated yet. */
+    ...(athman > 0 ? [`عدد الأثمان المحفوظة خلال الأسبوع: ${athman}`] : []),
   ]
 
   const resultBlock = [

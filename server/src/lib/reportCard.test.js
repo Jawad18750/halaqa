@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolvePeriod, examRounds, examDetails, athmanFromPosition, athmanInPeriod, athmanSince, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
+import { buildSessionResultMessage } from './sessionMessage.js'
+import { cardWeek, resolvePeriod, examRounds, examDetails, athmanFromPosition, athmanInPeriod, athmanSince, levelFromPosition, buildReportCardMessage, arabicDate } from './reportCard.js'
 
 const today = '2026-12-20' // a Sunday
 
@@ -145,4 +146,24 @@ test("the sheikh's example: from the start of عم to the start of القيام�
   assert.equal(athmanInPeriod([
     { surah: 'النبأ', source: 'seed', recorded_at: '2026-12-19T17:00:00Z' },
     { surah: 'القيامة', source: 'change', recorded_at: '2026-12-26T17:00:00Z' }], week, MUSHAF), 4)
+})
+
+test('every ثمن has its surah number, in Mushaf order', () => {
+  assert.ok(MUSHAF.every((t, i) => t.surahNumber >= (MUSHAF[i - 1]?.surahNumber || 1)))
+  assert.equal(MUSHAF.find(t => t.surah === 'سبأ').surahNumber, 34)
+})
+
+test('the week of a test is the week of its Sunday report card', () => {
+  const week = { from: '2026-12-21', to: '2026-12-27' }
+  for (const day of ['2026-12-21', '2026-12-26', '2026-12-27']) assert.deepEqual(cardWeek(day), week)
+  assert.equal(cardWeek('2026-12-28').from, '2026-12-28')
+})
+
+test('result message: says the athman of the week, and nothing at 0 or unknown', () => {
+  const message = (athman) => buildSessionResultMessage({
+    studentName: 'أحمد', student: { memorization_surah: 'القيامة' }, athman,
+    session: { passed: true, score: 90, mode: 'naqza', thumun_id: 465, attempt_at: '2026-12-26T17:00:00Z' },
+  })
+  assert.match(message(4), /مستوى الحفظ الحالي: سورة القيامة\nعدد الأثمان المحفوظة خلال الأسبوع: 4\n/)
+  for (const none of [0, null, undefined]) assert.doesNotMatch(message(none), /عدد الأثمان/)
 })

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatMemorizationFromThumun } from '../../lib/labels.js'
+import { foldArabic, formatMemorizationFromThumun } from '../../lib/labels.js'
 
 const RESULT_LIMIT = 24
 
@@ -8,16 +8,14 @@ const DIRECTIONS = [
   { value: 'from_baqara', label: 'من البقرة إلى الناس' },
 ]
 
-function normalizeQuery(q) {
-  return String(q || '').trim().toLowerCase()
-}
+const normalizeQuery = foldArabic
 
 function matchesThumun(t, q, surahFilter) {
   if (surahFilter && t.surah !== surahFilter) return false
   if (!q) return false
   const idStr = String(t.id)
-  const name = String(t.name || '').toLowerCase()
-  const surah = String(t.surah || '').toLowerCase()
+  const name = foldArabic(t.name)
+  const surah = foldArabic(t.surah)
   if (/^\d+$/.test(q)) return idStr.startsWith(q)
   return idStr.includes(q) || name.includes(q) || surah.includes(q)
 }
@@ -64,7 +62,7 @@ export default function MemorizationFields({
   const filteredSurahs = useMemo(() => {
     const q = normalizeQuery(query)
     if (!q) return surahList
-    return surahList.filter(name => name.toLowerCase().includes(q))
+    return surahList.filter(name => foldArabic(name).includes(q))
   }, [surahList, query])
 
   const { results, totalHits, surahOnly } = useMemo(() => {
