@@ -196,6 +196,30 @@ export function athmanInPeriod(history = [], { fromTs, toTs }, thumuns, directio
   return Math.max(0, b - a)
 }
 
+/** The report card's week (Monday to Sunday, as the Sunday send has it) around a day. Pure. */
+export function cardWeek(day) {
+  const from = addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7))
+  return { from, to: addDays(from, 6) }
+}
+
+/**
+ * Athman a student memorised in the week of a test, for the result message
+ * (WEB-35). The same week and count as Sunday's report card, so the two agree.
+ */
+export async function athmanInWeekOf(studentId, when) {
+  const { from, to } = cardWeek(dayOf(when))
+  const { rows } = await pool.query(
+    `select s.memorization_direction as direction, h.thumun_id, h.surah, h.source, h.recorded_at,
+            ($2::date::timestamp at time zone $4) as from_ts, (($3::date + 1)::timestamp at time zone $4) as to_ts
+     from students s join student_position_history h on h.student_id = s.id
+     where s.id = $1 order by h.recorded_at`,
+    [studentId, from, to, HALAQA_TIME_ZONE]
+  )
+  if (!rows.length) return null
+  const [{ direction, from_ts: fromTs, to_ts: toTs }] = rows
+  return athmanInPeriod(rows, { fromTs, toTs }, loadThumunData().list || [], direction)
+}
+
 /** The day counting starts, when a level already existed but was not known at the period's start. */
 export function athmanSince(history = [], { fromTs, toTs }) {
   const at = (r) => new Date(r.recorded_at).getTime()

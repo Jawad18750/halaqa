@@ -11,6 +11,7 @@ import {
 import { normalizePhoneE164, phonesEquivalent } from './phone.js'
 import { getNumber, enqueue, isWhatsAppConfigured } from './waService.js'
 import { routeFor } from './waPace.js'
+import { athmanInWeekOf } from './reportCard.js'
 
 const RETRY_DELAY_MS = 2000
 const PREVIEW_MAX = 120
@@ -223,10 +224,14 @@ export async function notifySessionResult({ userId, sessionRow, studentRow, manu
     )
 
     const settings = await getUserSettings(userId)
+    /* The count is an extra: if it fails, the result still goes out. */
+    const athman = await athmanInWeekOf(studentId, sessionRow.attempt_at || sessionRow.created_at)
+      .catch(e => { console.error('[notification] athman count failed', e.message); return null })
     const text = buildSessionResultMessage({
       studentName,
       student: studentRow,
       session: sessionRow,
+      athman,
       sheikhName: settings?.sheikh_name,
       masjidName: settings?.masjid_name,
     })

@@ -132,6 +132,19 @@ export function formatLocaleDateTime(iso) {
   }
 }
 
+/** One spelling for searching: «سبا» finds «سبأ», «آل عمران» finds «ءال عمران», «الليل» finds «اليل». */
+export function foldArabic(text) {
+  return String(text || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640\u0621]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ؤ/g, 'و')
+    .replace(/[ئى]/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/(^|\s)الل/g, '$1ال')
+}
+
 export function formatMemorizationFromThumun(thumunId, thumuns) {
   const id = Number(thumunId)
   if (!id) return ''
